@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { orden, PERSONAS, validar, sugerirCorreo, celular, municipio, datosDistintos, aCSV, deCSV, resumen, COLUMNAS } from './logica.js';
+
+const p = PERSONAS[0], bien = { ...p, medio: 'PSE' };
+test('orden balanceado: cada propuesta pasa por cada posición', () => { for (let i = 0; i < 4; i++) assert.equal(new Set([1, 2, 3, 4].map(n => orden(n)[i])).size, 4); assert.deepEqual(orden(5), orden(1)); });
+test('todas las personas ficticias son válidas', () => { for (const x of PERSONAS) { for (const c of ['numero', 'nombres', 'apellidos', 'lugar', 'celular', 'correo']) assert.equal(validar(c, x[c], x), null, c); assert.equal(validar('fecha', '', x), null); assert.equal(validar('direccion', '', x), null); } });
+test('correo: sugiere dominios mal escritos y respeta los demás', () => { assert.equal(sugerirCorreo('laura@gmial.com'), 'laura@gmail.com'); assert.equal(sugerirCorreo('laura@hotmial.com'), 'laura@hotmail.com'); assert.equal(sugerirCorreo('laura@gmail.com'), null); assert.equal(sugerirCorreo('laura@empresa.gov.co'), null); assert.equal(validar('correo', 'a@gmial.com', { correoAceptado: 'a@gmial.com' }), null); });
+test('celular: quita +57 y cuenta lo que falta', () => { assert.equal(celular('+57 300 010 0247'), '3000100247'); assert.match(validar('celular', '300 123 45').msg, /Faltan 2 números/); assert.match(validar('celular', '300 123 456').msg, /Falta 1 número/); });
+test('fecha: futura, inexistente y correcta', () => { assert.equal(validar('fecha', '', { dia: '27', mes: '3', anio: '2090' }, new Date(2026, 11, 15)).sugerencia, '1990'); assert.ok(validar('fecha', '', { dia: '31', mes: '2', anio: '1990' })); });
+test('municipio: sin tildes sí, ambiguo no', () => { assert.equal(municipio('popayan'), 'Popayán, Cauca'); assert.equal(municipio('Florencia'), undefined); assert.equal(municipio('florencia, caqueta'), 'Florencia, Caquetá'); });
+test('apellidos con ü, ñ, apóstrofo y guion', () => { for (const a of ['Argüello', 'Muñoz', "D'Costa", 'Ana-María']) assert.equal(validar('apellidos', a), null); });
+test('detecta datos distintos sin devolver valores', () => { assert.deepEqual(datosDistintos(bien, p), []); assert.deepEqual(datosDistintos({ ...bien, apellidos: p.leido, correo: 'x@y.co' }, p), ['apellidos', 'correo']); });
+test('CSV de ida y vuelta, y resumen', () => { const f = Object.fromEntries(COLUMNAS.map(c => [c, ''])); Object.assign(f, { propuesta: 'A', completo: 'sí', s_neto: 90, s_tecleo: 40, avisos: 2, borrados: 3, correo_bien: 'sí', datos_malos: 0, error_lectura_corregido: 'no', facilidad: 6 }); const r = resumen([...deCSV(aCSV([f])), { ...f, s_neto: 130 }])[0]; assert.equal(r.tiempo, 110); assert.equal(r.menos2, 50); assert.equal(r.lectura, 0); assert.equal(r.avisos, 2); });

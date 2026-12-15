@@ -1,0 +1,1 @@
+{"name":"pruebas-primer-pago","private":true,"type":"module","scripts":{"test":"node --test"}}
