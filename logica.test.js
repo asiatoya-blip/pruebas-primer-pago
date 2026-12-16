@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orden, ordenDoc, PROPUESTAS, PERSONAS, COLUMNAS, validar, sugerirCorreo, celular, municipio, tipoVia, interpretarDireccion, clasificar, datosDistintos, aCSV, resumen, frecuencias, equilibrio, decidir, azar, leerFrente, leerReverso, DECISIONES } from './logica.js';
+import { orden, ordenDoc, PROPUESTAS, PERSONAS, COLUMNAS, validar, sugerirCorreo, celular, municipio, tipoVia, interpretarDireccion, clasificar, datosDistintos, aCSV, resumen, frecuencias, equilibrio, decidir, azar, leerCodigo, leerMRZ, leerFrente, leerImpreso, unirLectura, referencia, errorPropio, MUNICIPIOS, DECISIONES } from './logica.js';
 import { limpiar } from './servidor/index.js';
 
 const p = PERSONAS[0], bien = { ...p, medio: 'PSE' }, HOY = new Date(2026, 11, 16);
@@ -77,11 +77,41 @@ test('decide: primero calidad, luego tiempo, y pide 12 personas', () => {
   const mixta = [...s(7, 20, 40), ...s(6, 40, 20).map(f => ({ ...f, sesion: 'x' + f.sesion }))]; assert.equal(doc(mixta).estado, 'dudosa');
   assert.ok(Math.abs(azar(0, 6) - 0.03125) < 1e-9); assert.equal(azar(3, 3), 1);
 });
-test('interpreta el texto leído, con ruido, y reconoce cuando no pudo', () => {
-  assert.deepEqual(leerFrente('DOCUMENTO DE PRUEBA - SIN VALIDEZ\nNúmero\n9.871.234.560 |\nApellidos\nArgüello Díaz _\nNombres\nLaura Marcela'), { numero: '9871234560', apellidos: 'Argüello Díaz', nombres: 'Laura Marcela' });
-  assert.equal(leerFrente('Nümero\n9.8Z1\nApelidos\nArg'), null);
-  assert.deepEqual(leerReverso('Fecha de nacimiento\n14 de agosfo de 1985\nLugar de expedición\nPitaIito, Huila\n||||'), { dia: '14', mes: '8', anio: '1985', lugar: 'Pitalito, Huila' });
-  assert.equal(leerReverso('Fecha\nborroso'), null);
+// Datos inventados con la estructura de una cédula. Ningún caso viene de un documento real.
+const trama = (n, ap1, ap2, no1, no2, sexoFecha, corre = 0) => { const b = new Uint8Array(531), pon = (i, x) => [...x].forEach((c, k) => { b[i + corre + k] = c.charCodeAt(0); }); b.set([48, 51], 0); if (!corre) pon(24, 'PubDSK_1'); pon(40, '12345678'); pon(48, n); pon(58, ap1); pon(81, ap2); pon(104, no1); pon(127, no2); pon(150, sexoFecha); for (let k = 175; k < 531; k++) b[k] = k % 256; return b; };
+test('código de barras de la cédula amarilla', () => {
+  assert.deepEqual(leerCodigo(trama('9871234560', 'ARGUELLO', 'DIAZ', 'LAURA', 'MARCELA', '0F1990032744001 0O+')), { numero: '9871234560', apellidos: 'ARGUELLO DIAZ', nombres: 'LAURA MARCELA', dia: '27', mes: '3', anio: '1990' });
+  const u = leerCodigo(trama('0012345678', 'DE LA OSSA', 'MU\u00d1OZ', 'JOSE', '', '0M1962020144001 0AB-')); assert.deepEqual([u.numero, u.apellidos, u.nombres], ['12345678', 'DE LA OSSA MU\u00d1OZ', 'JOSE']);
+  assert.equal(leerCodigo(trama('9871234560', 'ARGUELLO', 'DIAZ', 'LAURA', '', '0F1990032744001', 1)).numero, '9871234560');
+  assert.equal(leerCodigo(new Uint8Array(531)), null); assert.equal(leerCodigo(trama('9871234560', 'ARGUELLO', 'DIAZ', 'LAURA', '', '0F1990993344001')), null);
+});
+test('MRZ de la cédula digital', () => {
+  const m = 'ICCOL0000000010<<<<<<<<<<<<<<<\n9003277F3001011COL9871234560<8\nARGUELLO<DIAZ<<LAURA<MARCELA<<';
+  assert.deepEqual(leerMRZ(m), { numero: '9871234560', apellidos: 'ARGUELLO DIAZ', nombres: 'LAURA MARCELA', dia: '27', mes: '3', anio: '1990' });
+  assert.equal(leerMRZ(m.replace('9003277', '90O3277')).numero, '9871234560'); assert.equal(leerMRZ(m.replace('9003277', '9003272')), null);
+});
+test('texto impreso: las dos cédulas', () => {
+  const am = leerFrente('REPUBLICA DE COLOMBIA\nCEDULA DE CIUDADANIA\nNUMERO 9.871.234.560\nARGÜELLO DIAZ\nAPELLIDOS\nLAURA MARCELA\nNOMBRES'); assert.deepEqual(am, { numero: '9871234560', apellidos: 'ARGÜELLO DIAZ', nombres: 'LAURA MARCELA' });
+  assert.equal(leerFrente('NUIP 9.871.234.560\nApellidos\nARGÜELLO DÍAZ\nNombres\nLAURA MARCELA').apellidos, 'ARGÜELLO DÍAZ');
+  assert.equal(leerImpreso('FECHA DE NACIMIENTO 27-MAR-1990\nFLORENCIA\n(CAQUETA)\nLUGAR DE NACIMIENTO\n12-ABR-2008 POPAYAN\nFECHA Y LUGAR DE EXPEDICION').lugar, 'Popayán, Cauca');
+  assert.equal(leerImpreso('27-MAR-1990\n12-ABR-2008 FLORENCIA').lugar, 'Florencia'); // hay dos: la persona elige
+  assert.equal(leerImpreso('Fecha de nacimiento 27 MAR 1990\nFecha y lugar de expedición\n12 ABR 2021, BOGOTA D.C.').lugar, 'Bogotá, D. C.');
+});
+test('une las lecturas y pide solo la cara que falta', () => {
+  const c = leerCodigo(trama('9871234560', 'ARGUELLO', 'DIAZ', 'LAURA', 'MARCELA', '0F1990032744001'));
+  const u = unirLectura(c, '', '27-MAR-1990\n12-ABR-2008 POPAYAN'); assert.equal(u.fuente, 'código de barras'); assert.equal(u.datos.lugar, 'Popayán, Cauca'); assert.equal(u.datos.nombres, 'Laura Marcela');
+  assert.deepEqual(unirLectura(null, '', '').repetir, [0, 1]); assert.deepEqual(unirLectura(null, 'NUIP 9.871.234.560\nApellidos\nDIAZ\nNombres\nLAURA', '').repetir, [1]);
+});
+test('sin datos ficticios: la referencia sale del código o de dos versiones iguales', () => {
+  const d = { numero: '9871234560', nombres: 'Laura Marcela', apellidos: 'Muñoz Díaz', dia: '27', mes: '3', anio: '1990', lugar: 'Popayán, Cauca' }, v = (x, o) => ({ final: { ...d, ...x }, ...o });
+  const ref = referencia([v({}), v({ apellidos: 'Muñoz Dias' }), v({})]); assert.equal(ref.apellidos, 'Muñoz Díaz');
+  assert.equal(errorPropio('apellidos', { apellidos: 'MUÑOZ DIAZ' }, ref), null); assert.equal(errorPropio('apellidos', { apellidos: 'Munoz Diaz' }, ref), 'tilde, diéresis o eñe'); assert.equal(errorPropio('apellidos', { apellidos: 'Muñoz Dias' }, ref), 'un carácter cambiado');
+  assert.equal(errorPropio('lugar', { lugar: 'popayan' }, ref), null); assert.equal(errorPropio('fecha', { dia: '27', mes: '03', anio: '1990' }, ref), null);
+  assert.equal(referencia([v({ numero: '1' }), v({ numero: '2' })]), null);
+  assert.equal(referencia([v({ numero: '1' }, { fuente: 'código de barras', leidos: d }), v({ numero: '1' })]).numero, '9871234560');
+});
+test('municipios oficiales y nombres cortos', () => {
+  assert.equal(MUNICIPIOS.length, 1122); assert.equal(municipio('cucuta'), 'San José de Cúcuta, Norte de Santander'); assert.equal(municipio('Bogotá D.C'), 'Bogotá, D. C.'); assert.equal(municipio('tumaco'), 'San Andrés de Tumaco, Nariño');
 });
 test('el servidor solo acepta filas bien formadas', () => {
   const f = fila({ sesion: 'abc123def', participante: 'P001', propuesta: 'A', posicion: 1 });

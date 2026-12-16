@@ -1,3 +1,5 @@
+import { MUNICIPIOS } from './municipios.js';
+export { MUNICIPIOS };
 // Validaciones, sugerencias y métricas. Sin DOM, para poder probarlo con `node --test`.
 // Media fracción 2^(3-1): cuatro formularios responden tres decisiones (pasos, correo, dirección).
 export const PROPUESTAS = {
@@ -24,12 +26,16 @@ export const PERSONAS = [
   { nombres: 'Diana Lucía', apellidos: 'Núñez Ávila', leido: 'Nunez Ávila', numero: '9853416270', dia: '19', mes: '6', anio: '1992', lugar: 'Popayán, Cauca', celular: '3020300469', correo: 'diana.prueba19@gmail.com', via: 'Calle', via1: '34', via2: '21', placa: '62', vive: 'la calle treinta y cuatro, número veintiuno, sesenta y dos', pasaporte: 'Ordinario' },
   { nombres: 'Pedro Antonio', apellidos: 'Güiza Ríos', leido: 'Guiza Ríos', numero: '9844527310', dia: '11', mes: '4', anio: '1978', lugar: 'Ibagué, Tolima', celular: '3030400571', correo: 'pedro.prueba11@hotmail.com', via: 'Carrera', via1: '12', via2: '26', placa: '73', vive: 'la carrera doce, número veintiséis, setenta y tres', pasaporte: 'Ejecutivo' },
 ];
-// shortcut: lista corta para la prueba; en producción debe venir de la DIVIPOLA del DANE.
-export const MUNICIPIOS = ['Armenia, Quindío', 'Barrancabermeja, Santander', 'Barranquilla, Atlántico', 'Belén de los Andaquíes, Caquetá', 'Bogotá, D. C.', 'Bucaramanga, Santander', 'Buenaventura, Valle del Cauca', 'Cali, Valle del Cauca', 'Cartagena, Bolívar', 'Cartagena del Chairá, Caquetá', 'Cúcuta, Norte de Santander', 'El Doncello, Caquetá', 'El Paujil, Caquetá', 'Florencia, Caquetá', 'Florencia, Cauca', 'Florida, Valle del Cauca', 'Floridablanca, Santander', 'Garzón, Huila', 'Ibagué, Tolima', 'Leticia, Amazonas', 'Manizales, Caldas', 'Medellín, Antioquia', 'Mocoa, Putumayo', 'Montería, Córdoba', 'Neiva, Huila', 'Palmira, Valle del Cauca', 'Pasto, Nariño', 'Pereira, Risaralda', 'Pitalito, Huila', 'Popayán, Cauca', 'Puerto Rico, Caquetá', 'Quibdó, Chocó', 'Riohacha, La Guajira', 'San José del Guaviare, Guaviare', 'San Vicente del Caguán, Caquetá', 'Santa Marta, Magdalena', 'Sincelejo, Sucre', 'Soacha, Cundinamarca', 'Tunja, Boyacá', 'Valledupar, Cesar', 'Villavicencio, Meta', 'Yopal, Casanare'];
 export const DOMINIOS = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com'];
 
 const plano = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
-export const municipio = v => MUNICIPIOS.find(m => plano(m) === plano(v)) || (v.trim() && MUNICIPIOS.filter(m => plano(m.split(',')[0]) === plano(v)).length === 1 ? MUNICIPIOS.find(m => plano(m.split(',')[0]) === plano(v)) : undefined);
+const NOMBRES_MUN = MUNICIPIOS.map(m => [plano(m.split(',')[0]), plano(m).replace(/[.,]/g, ''), m]);
+// Reconoce el municipio con o sin departamento, y los nombres cortos (Cúcuta, Tumaco, Cartagena). Si hay varios iguales, no adivina.
+export function municipio(v) {
+  const t = plano(v || '').replace(/[.,()]/g, ' ').replace(/\bd ?c\b/, 'd c').replace(/\s+/g, ' ').trim(); if (!t) return undefined;
+  const uno = l => l.length === 1 ? l[0][2] : undefined;
+  return (NOMBRES_MUN.find(x => x[1].replace(/\s+/g, ' ') === t) || [])[2] || uno(NOMBRES_MUN.filter(x => x[0] === t)) || (NOMBRES_MUN.some(x => x[0] === t) ? undefined : uno(NOMBRES_MUN.filter(x => x[0].endsWith(' de ' + t) || x[0].startsWith(t + ' de '))));
+}
 export const cifras = v => v.replace(/\D/g, '');
 export const celular = v => { const d = cifras(v); return d.length > 10 && d.startsWith('57') ? d.slice(2) : d; };
 
@@ -141,20 +147,75 @@ export function validar(campo, v, todo = {}, hoy = new Date()) {
   return null;
 }
 
-// ---------- Interpretar el texto que entrega el lector ----------
+// ---------- Cédula colombiana ----------
 const renglones = t => t.split('\n').map(x => x.trim()).filter(Boolean);
-const soloNombre = t => (t || '').split(/\s+/).map(w => w.replace(/[^\p{L}\p{M}'-]/gu, '')).filter(w => w.length > 1).join(' ');
+const soloNombre = t => (t || '').toUpperCase().split(/\s+/).map(w => w.replace(/[^\p{L}\p{M}'-]/gu, '')).filter(w => w.length > 1).join(' ');
+export const propio = t => (t || '').toLowerCase().split(/\s+/).map((w, i) => i && /^(de|del|la|las|los|y)$/.test(w) ? w : w.replace(/^./, c => c.toUpperCase())).join(' ');
+const ABREV = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const fechaValida = (a, m, d) => { const f = new Date(a, m - 1, d); return f.getMonth() === m - 1 && f.getDate() === +d && a > 1900 && f < new Date() ? { dia: String(+d), mes: String(+m), anio: String(a) } : null; };
+
+// Código PDF417 de la cédula amarilla: texto en posiciones fijas. Después del byte 169 hay plantillas de huella: no se tocan.
+export function leerCodigo(bytes) {
+  const s = String.fromCharCode(...bytes.slice(0, 175)), m = s.slice(40).match(/(\d{10})(?=[A-ZÑÁÉÍÓÚÜ])/); if (!m) return null;
+  const i = 40 + m.index + 10, campo = n => s.slice(i + 23 * n, i + 23 * (n + 1)).replace(/[^\p{L}' -]/gu, ' ').replace(/\s+/g, ' ').trim();
+  const d = s.slice(i + 88, i + 112).match(/[MF](\d{4})(\d{2})(\d{2})/), fecha = d && fechaValida(+d[1], +d[2], +d[3]);
+  const r = { numero: m[1].replace(/^0+/, ''), apellidos: `${campo(0)} ${campo(1)}`.trim(), nombres: `${campo(2)} ${campo(3)}`.trim(), ...fecha };
+  return fecha && r.apellidos && r.nombres ? r : null;
+}
+// Zona MRZ de la cédula digital (tres renglones). Solo se acepta si cuadra el dígito de control de la fecha.
+export function leerMRZ(texto) {
+  const l = renglones(texto.toUpperCase()).map(x => x.replace(/\s/g, '').replace(/[«‹(]/g, '<')), num = x => x.replace(/[OQD]/g, '0').replace(/[IL]/g, '1').replace(/S/g, '5').replace(/B/g, '8');
+  for (const [i, x] of l.entries()) {
+    const m = x.match(/([0-9OQDILSB]{7})([MF<])([0-9OQDILSB]{7})C[O0]L([0-9OQDILSB]{8,10})/); if (!m) continue;
+    const f = num(m[1]), suma = [...f.slice(0, 6)].reduce((a, c, j) => a + c * [7, 3, 1][j % 3], 0) % 10; if (suma !== +f[6]) continue;
+    const aa = +f.slice(0, 2), fecha = fechaValida(aa + (aa > new Date().getFullYear() % 100 ? 1900 : 2000), +f.slice(2, 4), +f.slice(4, 6)); if (!fecha) continue;
+    const [ap, no = ''] = (l[i + 1] || '').replace(/[^A-Z<]/g, '').split('<<'), limpio = t => t.replace(/</g, ' ').trim();
+    return { numero: num(m[4]).replace(/^0+/, ''), ...(ap.length > 2 && no.length > 2 && { apellidos: limpio(ap), nombres: limpio(no) }), ...fecha };
+  }
+  return null;
+}
+// Texto del frente. En la amarilla el rótulo va debajo del dato; en la digital, encima.
 export function leerFrente(texto) {
-  const l = renglones(texto), tras = rotulo => { const i = l.findIndex(x => x.split(/\s+/).some(w => distancia(plano(w), rotulo) <= 2)); return i < 0 ? '' : soloNombre(l[i + 1]); };
-  const n = (texto.match(/\d[\d., ]{6,14}\d/g) || []).map(cifras).find(x => x.length >= 8 && x.length <= 10);
-  const r = { numero: n || '', apellidos: tras('apellidos'), nombres: tras('nombres') };
+  const l = renglones(texto), digital = /nuip/i.test(texto), es = (x, rotulo) => x.split(/\s+/).some(w => distancia(plano(w).replace(/[^a-z]/g, ''), rotulo) <= 1);
+  const dato = rotulo => { const i = l.findIndex(x => es(x, rotulo)); return i < 0 ? '' : soloNombre(l[i + (digital ? 1 : -1)]); };
+  const n = (texto.match(/\d[\d., ]{6,14}\d/g) || []).map(cifras).find(x => x.length >= 6 && x.length <= 10);
+  const r = { numero: n || '', apellidos: dato('apellidos'), nombres: dato('nombres') };
   return r.numero && r.apellidos.length > 2 && r.nombres.length > 2 ? r : null;
 }
-export function leerReverso(texto) {
-  const l = renglones(texto).map(plano), f = plano(texto.replace(/\n/g, ' ')).match(/(\d{1,2})\s*de\s*([a-z]{3,})\s*de\s*(\d{4})/);
-  const mes = f ? MES.findIndex(m => distancia(m, f[2]) <= 2) + 1 : 0;
-  const lugar = MUNICIPIOS.map(m => [Math.min(...l.map(x => distancia(x.replace(/[^a-z ,]/g, '').trim(), plano(m)))), m]).sort((a, c) => a[0] - c[0])[0];
-  return mes && lugar[0] <= 3 ? { dia: String(+f[1]), mes: String(mes), anio: f[3], lugar: lugar[1] } : null;
+const FECHA = /(\d{1,2})\s*[-\/. ]\s*([A-Z]{3})\s*[-\/. ]\s*(\d{4})/g;
+// Fechas y lugar de expedición impresos: «12-ABR-2008 FLORENCIA» o «12 ABR 2021, FLORENCIA».
+export function leerImpreso(texto) {
+  const t = texto.toUpperCase().normalize('NFC'), r = {}, f = [...t.matchAll(FECHA)].map(m => ({ i: m.index, fin: m.index + m[0].length, fecha: fechaValida(+m[3], ABREV.indexOf(m[2].toLowerCase()) + 1, +m[1]) })).filter(x => x.fecha);
+  if (f[0]) r.nacimiento = f[0].fecha;
+  for (const x of f.slice(1)) { const n = (t.slice(x.fin).match(/^[\s,.;:-]*([\p{L}][\p{L} .]{2,40})/u) || [])[1]?.split('\n')[0].trim(); if (n && !/^(FECHA|LUGAR|REGISTRADOR|EXPIRA)/.test(n)) { r.lugar = municipio(n) || parecido(n) || propio(n); break; } }
+  return r;
+}
+function parecido(n) { const t = plano(n).replace(/[^a-z ]/g, '').trim(), c = NOMBRES_MUN.filter(x => distancia(x[0], t) <= (t.length > 7 ? 2 : 1)); return c.length === 1 ? c[0][2] : undefined; }
+// Une todo lo leído. `repetir` dice qué cara falta (0 frente, 1 reverso).
+export function unirLectura(codigo, frente, reverso) {
+  const mrz = codigo ? null : leerMRZ(reverso), fr = leerFrente(frente), ir = leerImpreso(reverso), iF = leerImpreso(frente), n = codigo || mrz;
+  const fecha = n || ir.nacimiento || iF.nacimiento, quien = codigo || fr || (mrz?.nombres ? mrz : null), numero = n?.numero || fr?.numero;
+  if (!fecha || !quien || !numero) return { datos: null, repetir: n ? [0] : fr ? [1] : [0, 1] };
+  return { datos: { numero, nombres: propio(quien.nombres), apellidos: propio(quien.apellidos), dia: fecha.dia, mes: fecha.mes, anio: fecha.anio, lugar: ir.lugar || iF.lugar || '' }, fuente: codigo ? 'código de barras' : mrz ? 'MRZ' : 'texto', repetir: [] };
+}
+// Sin datos ficticios no hay respuesta correcta previa. Se usa el código de barras y, si no hay, lo que coincide en dos de las tres tareas.
+const CLAVES_DOC = { numero: ['numero'], nombres: ['nombres'], apellidos: ['apellidos'], fecha: ['dia', 'mes', 'anio'], lugar: ['lugar'] };
+const texto = (d, c) => c === 'numero' ? cifras(d.numero || '') : c === 'fecha' ? CLAVES_DOC.fecha.map(k => +d[k]).join('/') : c === 'lugar' ? municipio(d.lugar) || d.lugar || '' : (d[c] || '').trim().replace(/\s+/g, ' ');
+const base = (t, n = true) => { const x = t.toLowerCase().normalize('NFD').replace(/(?!\u0303)\p{M}/gu, '').normalize('NFC'); return n ? x.replace(/ñ/g, 'n') : x; };
+export function referencia(versiones) {
+  const oro = versiones.find(v => v.fuente === 'código de barras')?.leidos, r = {};
+  for (const c of CAMPOS_DOC) {
+    if (oro && c !== 'lugar') { CLAVES_DOC[c].forEach(k => { r[k] = oro[k]; }); continue; }
+    const t = versiones.map(v => base(texto(v.final, c))), i = t.findIndex((x, j) => x && t.indexOf(x) !== t.lastIndexOf(x) && j === t.indexOf(x));
+    if (i < 0) return null; // no hay dos versiones iguales: no se puede saber cuál está bien
+    CLAVES_DOC[c].forEach(k => { r[k] = versiones[i].final[k]; });
+  }
+  return r;
+}
+// Compara con la referencia. Las tildes no cuentan (la cédula no las trae en el código); la eñe sí.
+export function errorPropio(c, d, ref) {
+  const b = texto(ref, c), n = !/ñ/i.test(b), x = base(texto(d, c), n), y = base(b, n);
+  return x === y ? null : x.replace(/ñ/g, 'n') === y.replace(/ñ/g, 'n') ? 'tilde, diéresis o eñe' : clasificar(x, y);
 }
 
 export function clasificar(escrito, correcto) {
@@ -179,7 +240,7 @@ export function datosDistintos(todo, p, soloDoc = false) {
 }
 
 export const CAMPOS = ['numero', 'nombres', 'apellidos', 'fecha', 'lugar', 'celular', 'correo', 'correo2', 'direccion'];
-export const COLUMNAS = ['sesion', 'participante', 'inicio', 'propuesta', 'posicion', 'persona', 'modalidad', 'metodo', 'dispositivo', 'completo', 's_total', 's_escaneo', 's_lectura', 's_tarjeta', 's_neto', 's_tecleo', 'teclas', 'borrados', 'avisos', 'intentos_fallidos', 'sugerencias', 'sugerencias_usadas', 'saltos', 'regresos', 'correo2_pegado', 'via_abreviada', 'lector', 'fallos_lectura', 'tras_falla', 'camara_fallo', 'datos_malos', 'cuales_malos', 'correo_bien', 'direccion_bien', 'error_lectura_corregido', 'facilidad', ...CAMPOS.flatMap(c => ['s_' + c, 'borrados_' + c, 'avisos_' + c]), 'errores'];
+export const COLUMNAS = ['sesion', 'participante', 'inicio', 'propuesta', 'posicion', 'persona', 'modalidad', 'metodo', 'dispositivo', 'completo', 's_total', 's_escaneo', 's_lectura', 's_tarjeta', 's_neto', 's_tecleo', 'teclas', 'borrados', 'avisos', 'intentos_fallidos', 'sugerencias', 'sugerencias_usadas', 'saltos', 'regresos', 'correo2_pegado', 'via_abreviada', 'lector', 'via_lectura', 'fallos_lectura', 'tras_falla', 'camara_fallo', 'datos_malos', 'cuales_malos', 'correo_bien', 'direccion_bien', 'error_lectura_corregido', 'facilidad', ...CAMPOS.flatMap(c => ['s_' + c, 'borrados_' + c, 'avisos_' + c]), 'errores'];
 export const aCSV = filas => '﻿' + [COLUMNAS, ...filas.map(f => COLUMNAS.map(c => f[c] ?? ''))].map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(';')).join('\r\n');
 export const mediana = a => { if (!a.length) return null; const s = a.map(Number).sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 // `errores` guarda "campo~tipo~etapa~segundos" separados por |. Etapa: aviso (lo vio) o quedó (se envió mal).
@@ -199,7 +260,7 @@ export function resumen(filas, claves = Object.keys(PROPUESTAS)) {
   return claves.map(p => {
     const t = filas.filter(f => f.propuesta === p), ok = t.filter(f => f.completo === 'sí'), pct = fn => ok.length ? Math.round(100 * ok.filter(fn).length / ok.length) : null, prom = k => ok.length ? +(ok.reduce((s, f) => s + +f[k], 0) / ok.length).toFixed(1) : null;
     const leidos = ok.filter(f => f.error_lectura_corregido !== '');
-    return { propuesta: p, n: t.length, completas: t.length ? Math.round(100 * ok.length / t.length) : null, tiempo: mediana(ok.map(f => f.s_neto)), menos2: pct(f => +f.s_neto < 120), tecleo: mediana(ok.map(f => f.s_tecleo)), avisos: prom('avisos'), borrados: prom('borrados'), correo: pct(f => f.correo_bien === 'sí'), direccion: pct(f => f.direccion_bien === 'sí'), perfectos: pct(f => +f.datos_malos === 0), lectura: leidos.length ? Math.round(100 * leidos.filter(f => f.error_lectura_corregido === 'sí').length / leidos.length) : null, facilidad: mediana(ok.filter(f => f.facilidad !== '').map(f => f.facilidad)) };
+    return { propuesta: p, n: t.length, completas: t.length ? Math.round(100 * ok.length / t.length) : null, tiempo: mediana(ok.map(f => f.s_neto)), menos2: pct(f => +f.s_neto < 120), tecleo: mediana(ok.map(f => f.s_tecleo)), avisos: prom('avisos'), borrados: prom('borrados'), correo: pct(f => f.correo_bien === 'sí'), direccion: pct(f => f.direccion_bien === 'sí'), perfectos: (l => l.length ? Math.round(100 * l.filter(f => +f.datos_malos === 0).length / l.length) : null)(ok.filter(f => f.datos_malos !== '')), lectura: leidos.length ? Math.round(100 * leidos.filter(f => f.error_lectura_corregido === 'sí').length / leidos.length) : null, facilidad: mediana(ok.filter(f => f.facilidad !== '').map(f => f.facilidad)) };
   });
 }
 
@@ -222,14 +283,14 @@ export const META = 12; // personas mínimas antes de decidir
 export function decidir(filas) {
   const ok = filas.filter(f => f.completo === 'sí'), prom = l => l.reduce((x, y) => x + y, 0) / l.length;
   return DECISIONES.map(d => {
-    const lado = ([nombre, es]) => { const l = ok.filter(es), facil = l.filter(f => f.facilidad !== '').map(f => +f.facilidad); return { nombre, l, n: l.length, tiempo: mediana(l.map(d.tiempo)), malos: l.length ? Math.round(100 * l.filter(d.malo).length / l.length) : null, facilidad: facil.length ? prom(facil) : null }; };
+    const lado = ([nombre, es]) => { const l = ok.filter(es), con = l.filter(f => f.datos_malos !== ''), facil = l.filter(f => f.facilidad !== '').map(f => +f.facilidad); return { nombre, l, n: l.length, tiempo: mediana(l.map(d.tiempo)), malos: con.length ? Math.round(100 * con.filter(d.malo).length / con.length) : null, facilidad: facil.length ? prom(facil) : null }; };
     const a = lado(d.a), b = lado(d.b), conB = new Set(b.l.map(f => f.sesion)), personas = new Set(a.l.map(f => f.sesion).filter(x => conB.has(x)));
     const cuenta = m => { let x = 0, y = 0; for (const s of personas) { const p = prom(a.l.filter(f => f.sesion === s).map(m)), q = prom(b.l.filter(f => f.sesion === s).map(m)); if (p < q) x++; else if (p > q) y++; } return [x, y]; };
     const r = { id: d.id, titulo: d.titulo, a, b, personas: personas.size, gana: null, razon: '', estado: 'sin datos' };
     if (!personas.size) return r;
     const facil = Math.abs((a.facilidad ?? 0) - (b.facilidad ?? 0)) >= .5;
     let c = cuenta(d.malo ? f => +d.malo(f) : d.tiempo);
-    if (Math.abs(a.malos - b.malos) >= 10) { r.gana = a.malos < b.malos ? a.nombre : b.nombre; r.razon = 'calidad'; }
+    if (a.malos !== null && b.malos !== null && Math.abs(a.malos - b.malos) >= 10) { r.gana = a.malos < b.malos ? a.nombre : b.nombre; r.razon = 'calidad'; }
     else if ((c = cuenta(d.tiempo))[0] !== c[1]) { r.gana = c[0] > c[1] ? a.nombre : b.nombre; r.razon = 'tiempo'; }
     else if (facil) { r.gana = a.facilidad > b.facilidad ? a.nombre : b.nombre; r.razon = 'facilidad'; }
     r.cuenta = c; r.estado = r.personas < META ? 'faltan personas' : !r.gana || r.razon === 'facilidad' ? 'empate' : azar(...c) < .05 ? 'clara' : 'dudosa';

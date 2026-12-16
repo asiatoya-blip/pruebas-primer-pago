@@ -1,5 +1,5 @@
-import { PROPUESTAS, TAREAS, PERSONAS, MUNICIPIOS, DOMINIOS, TIPOS_VIA, CAMPOS, orden, ordenDoc, validar, celular, cifras, interpretarDireccion, datosDistintos, mediana } from './logica.js';
-import { prepararLector, capturar, leerCara } from './lector.js';
+import { PROPUESTAS, TAREAS, PERSONAS, MUNICIPIOS, DOMINIOS, TIPOS_VIA, CAMPOS, orden, ordenDoc, validar, celular, cifras, interpretarDireccion, datosDistintos, referencia, errorPropio, mediana, CAMPOS_DOC } from './logica.js';
+import { prepararLector, capturar, desdeArchivo, buscarEnVideo, leerCedula } from './lector.js';
 import { ENVIO } from './config.js';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -51,8 +51,7 @@ function inicio() {
       <div class="campo"><label for="tipo-s">Tipo de sesión</label><span class="ayuda">Los ensayos no cuentan en el resultado.</span><select id="tipo-s"><option value="presencial">Prueba real</option><option value="ensayo">Ensayo</option></select></div>
     </div>
     <div class="campo"><label for="prueba">Prueba</label><select id="prueba"><option value="todo">Completa: documento y formulario</option><option value="doc">Solo documento: escanear o escribir</option><option value="form">Solo formulario: cuatro propuestas</option></select></div>
-    <p class="ayuda">Para la prueba de documento, imprima antes los <a href="documentos.html" target="_blank">documentos ficticios</a>. Nunca use una cédula real.</p>
-    <p class="ayuda">Se guardan tiempos, teclas y tipos de error. Las fotos no salen de este equipo y no se guarda lo que la persona escribe.</p>
+    <p class="ayuda">Cada persona usa su propia cédula. Se guardan tiempos, teclas y tipos de error; nunca fotos, nombres ni números.</p>
     <button class="boton ancha">Empezar</button>
   </form>
   <div class="bloque"><h2>Prueba a distancia</h2><p>Envíe a cada persona este enlace con su número al final: <b class="parte">${location.origin}${location.pathname}?p=1</b></p></div>
@@ -68,25 +67,36 @@ function inicio() {
   prepararLector().catch(() => {});
 }
 function sesion(n, prueba, modalidad) {
-  const cola = [...(prueba === 'form' ? [] : ordenDoc(n).map((k, p) => ({ k, p }))), ...(prueba === 'doc' ? [] : orden(n).map((k, p) => ({ k, p })))];
-  S = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), n, modalidad, lecturas: [], cola, i: 0, medir: true };
-  ficha();
+  const cola = [...(prueba === 'form' ? [] : ordenDoc(n).map(k => ({ k, p: null }))), ...(prueba === 'doc' ? [] : orden(n).map((k, p) => ({ k, p })))];
+  S = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), n, modalidad, lecturas: [], versiones: [], propio: null, cola, i: 0, medir: true };
+  if (prueba === 'form') ficha(); else permiso();
 }
 function bienvenida(n) {
-  vista('Ayúdenos a mejorar un formulario', 'Toma cerca de 10 minutos.', `<div class="tarjeta"><div class="bloque"><p>Va a llenar cuatro versiones de un formulario con datos inventados. Probamos el formulario, no a usted.</p><p>Guardamos tiempos y tipos de error, no lo que escribe. Puede salir cuando quiera.</p><button class="boton ancha" id="ya">Empezar</button></div></div>`);
-  $('#ya').onclick = () => sesion(n, 'form', 'a distancia');
+  vista('Ayúdenos a mejorar un formulario', 'Toma cerca de 10 minutos.', `<div class="tarjeta"><div class="bloque"><p>Va a llenar un formulario varias veces, de distintas maneras. Probamos el formulario, no a usted.</p><p>Puede salir cuando quiera. No se hace ningún pago ni trámite.</p><button class="boton ancha" id="ya">Empezar</button></div></div>`);
+  $('#ya').onclick = () => sesion(n, 'todo', 'a distancia'); prepararLector().catch(() => {});
+}
+// Autorización previa y expresa: la cédula amarilla incluye la huella, que es un dato sensible. Nadie está obligado.
+function permiso() {
+  vista('Vamos a usar su cédula', 'Solo en este equipo.', `<div class="tarjeta"><form class="bloque" novalidate>
+    <p>Va a tomar fotos de su cédula y después a escribir esos datos, para saber qué es más fácil.</p>
+    <ul class="lista"><li><b>La foto y sus datos no se envían ni se guardan.</b> Se leen en este equipo y se borran al terminar.</li><li>Solo guardamos cuánto tardó y qué tipo de error hubo. No sabremos quién es usted.</li><li>La cédula puede mostrar su huella, que es un dato sensible. Usarla es voluntario.</li></ul>
+    <div class="campo"><label class="casilla"><input type="checkbox" id="si"><span>Autorizo que esta página lea mi cédula en este equipo, solo para esta prueba.</span></label><p class="error" id="e-si" role="alert"></p></div>
+    <button class="boton ancha">Continuar</button><button type="button" class="enlace" id="sin">Prefiero no usar mi cédula</button></form></div>`);
+  $('form', app).onsubmit = e => { e.preventDefault(); if ($('#si').checked) ficha(); else { $('#e-si').textContent = 'Marque la autorización, o continúe sin usar su cédula.'; $('#si').focus(); } };
+  $('#sin').onclick = () => { S.cola = S.cola.filter(x => !TAREAS[x.k]); if (S.cola.length) ficha(); else gracias(); };
 }
 function verSinMedir(k) { S = { id: 'vista', n: 1, modalidad: 'vista', lecturas: [], cola: [{ k, p: 0 }], i: 0, medir: false }; formulario(); }
 
 const bonito = n => n.replace(/\B(?=(\d{3})+$)/g, ' ');
 const cel = n => n.replace(/(\d{3})(\d{3})(\d{4})/, '$1 $2 $3');
 // Fecha en palabras y dirección hablada: así cada persona las escribe a su manera y no copia el formato.
-const fichaHTML = p => `<div class="ficha"><dl>${[['Nombres', p.nombres], ['Apellidos', p.apellidos], ['Cédula', bonito(p.numero)], ['Nacimiento', `${p.dia} de ${MESES[p.mes - 1]} de ${p.anio}`], ['Nacionalidad', 'Colombiana'], ['Expedición', p.lugar], ['Celular', cel(p.celular)], ['Correo', p.correo], ['Vive en', p.vive], ['Pasaporte', p.pasaporte], ['Medio de pago', 'PSE']].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div>`;
+const persona = p => ({ ...PERSONAS[p], ...(S.propio && { ...S.propio, leido: S.propio.apellidos }) });
+const fichaHTML = p => `<div class="ficha"><dl>${[...(S.propio ? [] : [['Nombres', p.nombres], ['Apellidos', p.apellidos], ['Cédula', bonito(p.numero)], ['Nacimiento', `${p.dia} de ${MESES[p.mes - 1]} de ${p.anio}`], ['Nacionalidad', 'Colombiana'], ['Expedición', p.lugar]]), ['Celular', cel(p.celular)], ['Correo', p.correo], ['Vive en', p.vive], ['Pasaporte', p.pasaporte], ['Medio de pago', 'PSE']].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div>`;
 function ficha() {
   const { k, p } = S.cola[S.i], d = TAREAS[k];
-  vista(`Tarea ${S.i + 1} de ${S.cola.length}`, 'Imagine que usted es esta persona.', d
-    ? `<div class="tarjeta"><div class="bloque"><h2>Tome el documento de prueba ${p + 1}</h2><p><b>Su tarea:</b> ${d.escanea ? 'use «Escanear documento» para llenar los datos.' : 'use «Escriba sus datos manualmente» y copie los datos del documento.'} Revise que queden iguales al documento y toque «Terminar».</p><p class="ayuda">El tiempo empieza al tocar el botón. Hágalo a su ritmo normal.</p><button class="boton ancha" id="ya">Empezar tarea</button></div></div>`
-    : `<div class="tarjeta"><div class="bloque"><h2>Estos son sus datos</h2>${fichaHTML(PERSONAS[p])}</div><div class="bloque"><p><b>Su tarea:</b> haga el primer pago del pasaporte con estos datos. Use «Escanear documento». Escriba la dirección como lo hace siempre.</p><p class="ayuda">El tiempo empieza al tocar el botón. Puede volver a ver los datos con «Ver mis datos».</p><button class="boton ancha" id="ya">Empezar formulario</button></div></div>`);
+  vista(`Tarea ${S.i + 1} de ${S.cola.length}`, d ? 'Use su propia cédula.' : S.propio ? 'Sus datos personales ya están listos.' : 'Imagine que usted es esta persona.', d
+    ? `<div class="tarjeta"><div class="bloque"><h2>Tenga su cédula a la mano</h2><p><b>Su tarea:</b> ${d.escanea ? 'use «Escanear documento» para llenar sus datos.' : 'use «Escriba sus datos manualmente» y llénelos usted.'} Revise que estén bien y toque «Terminar».</p><p class="ayuda">El tiempo empieza al tocar el botón. Hágalo a su ritmo normal.</p><button class="boton ancha" id="ya">Empezar tarea</button></div></div>`
+    : `<div class="tarjeta"><div class="bloque"><h2>${S.propio ? 'Use estos datos de contacto' : 'Estos son sus datos'}</h2>${fichaHTML(persona(p))}${S.propio ? '<p class="ayuda">Son inventados, para no pedirle los suyos.</p>' : ''}</div><div class="bloque"><p><b>Su tarea:</b> haga el primer pago del pasaporte con estos datos. Toque «Escanear documento»; aquí la cámara es simulada. Escriba la dirección como lo hace siempre.</p><p class="ayuda">El tiempo empieza al tocar el botón. Puede volver a ver los datos con «Ver mis datos».</p><button class="boton ancha" id="ya">Empezar formulario</button></div></div>`);
   $('#ya').onclick = formulario;
   if (d?.escanea) { // el lector se descarga antes de que corra el tiempo
     const y = $('#ya'); y.disabled = true; y.textContent = 'Preparando el lector…';
@@ -107,8 +117,8 @@ const radio = (grupo, valor, ayuda) => `<label class="opcion"><input type="radio
 const AVISO = 'Revise bien que este sea su correo. Allí recibirá las notificaciones.';
 
 function formulario() {
-  const { k, p: quien } = S.cola[S.i], P = PROPUESTAS[k] || TAREAS[k], oculto = P.pasos ? 'hidden' : '', paso = n => P.pasos ? `<span class="ayuda">Paso ${n} de 3</span><br>` : '';
-  T = { k, P, p: PERSONAS[quien], quien, t0: ahora(), inicio: new Date().toISOString(), paso: 1, metodo: '', leyendo: false, leido: false, falla: !!P.falla, trasFalla: '', fotos: [], caras: [], leidos: null, lector: '', fallos: 0, lectura: 0, camaraFallo: false, escaneo: 0, tarjeta: 0, teclas: 0, borra: {}, fallidos: 0, sug: 0, usadas: 0, saltos: 0, regresos: 0, salto: null, pegado: false, via: '', foco: {}, avisos: {}, vistos: {}, eventos: [], correoAceptado: '', fin: false, soltar() {} };
+  const { k, p: quien } = S.cola[S.i], P = PROPUESTAS[k] || TAREAS[k], P_DOC = !!P.doc, oculto = P.pasos ? 'hidden' : '', paso = n => P.pasos ? `<span class="ayuda">Paso ${n} de 3</span><br>` : '';
+  T = { k, P, p: P_DOC ? {} : persona(quien), quien, t0: ahora(), inicio: new Date().toISOString(), paso: 1, metodo: '', leyendo: false, leido: false, falla: !!P.falla, trasFalla: '', fotos: [], codigo: null, previo: {}, fuente: '', leidos: null, lector: '', fallos: 0, lectura: 0, camaraFallo: false, escaneo: 0, tarjeta: 0, teclas: 0, borra: {}, fallidos: 0, sug: 0, usadas: 0, saltos: 0, regresos: 0, salto: null, pegado: false, via: '', foco: {}, avisos: {}, vistos: {}, eventos: [], correoAceptado: '', fin: false, soltar() {} };
   vista('Realice el primer pago de su pasaporte', P.doc ? 'Primera parte: los datos del documento.' : `${P.pasos ? 'Son tres pasos.' : 'Todo en una sola página.'} Tenga a mano el documento del titular.`, `
   <form class="tarjeta" id="f" novalidate><p class="alerta" id="alerta" role="alert" hidden></p>
   <section class="bloque" data-paso="1"><h2>${paso(1)}Documento del titular</h2>
@@ -140,6 +150,7 @@ function formulario() {
     <p class="ayuda">Al pagar, confirma que los datos son del titular. También se usarán para su cita.</p>
     <div class="acciones"><button class="boton ancha">Pagar $121.000</button>${P.pasos ? '<button type="button" class="enlace" data-ir="2">Volver</button>' : ''}</div></section>`}</form>`, true);
   $('#avance').textContent = S.medir ? `Tarea ${S.i + 1} de ${S.cola.length}` : `Propuesta ${k}`;
+  $('#ver-datos').hidden = P_DOC;
   $('#abandonar').textContent = S.medir ? 'Abandonar' : 'Salir';
   conectar($('#f'));
   if (S.medir) enviar1({ ...base(), completo: 'en curso' }).catch(() => {});
@@ -277,9 +288,21 @@ function metodo(m) {
   if (m === 'mano') { if (T.trasFalla === 'sin resolver') T.trasFalla = 'escribió a mano'; T.metodo = 'mano'; T.leyendo = T.leido = false; $('#lectura').hidden = true; $('#datos').hidden = false; mostrar('metodo', false); $('#numero').focus(); refrescar(); return; }
   const t = ahora(), listo = () => { $('#carga').textContent = ''; T.escaneo += ahora() - t; leerDocumento(m); };
   if (m === 'escanear') { camara(0, t); return; }
+  if (T.P.doc && m === 'pdf') { marcar(T.metodo); $('#e-metodo').textContent = 'En esta prueba use «Escanear documento» o «Adjuntar imágenes».'; return; }
+  if (T.P.doc) { adjuntar(t); return; }
   if (m === 'pdf') { $('#carga').innerHTML = '<button type="button" class="cara sola"><b>Documento de prueba.pdf</b><small>Toque para adjuntarlo</small></button>'; $('#carga button').onclick = listo; return; }
   $('#carga').innerHTML = '<p class="rotulo">Cargar imágenes del documento:</p><div class="caras"><button type="button" class="cara"><b>Parte frontal</b><small>Lado con su fotografía y sus datos</small></button><button type="button" class="cara"><b>Parte trasera</b><small>Lado con líneas de texto o código de barras</small></button></div>';
   $$('#carga .cara').forEach(b => { b.onclick = () => { b.classList.add('lista'); b.lastChild.textContent = 'Imagen de prueba cargada'; if ($$('#carga .lista').length === 2) listo(); }; });
+}
+function adjuntar(t) {
+  const F = T, cara = (i, a, b) => `<label class="cara"><b>${a}</b><small>${b}</small><input type="file" accept="image/*" data-cara="${i}"></label>`;
+  $('#carga').innerHTML = `<p class="rotulo">Cargar imágenes del documento:</p><div class="caras">${cara(0, 'Parte frontal', 'Lado con su fotografía y sus datos')}${cara(1, 'Parte trasera', 'Lado con líneas de texto o código de barras')}</div>`;
+  F.fotos = []; F.previo = {}; F.codigo = null;
+  $$('#carga input').forEach(x => { x.onchange = async () => {
+    const i = +x.dataset.cara, c = x.closest('.cara');
+    try { F.fotos[i] = await desdeArchivo(x.files[0]); c.classList.add('lista'); $('small', c).textContent = 'Imagen cargada'; } catch { $('small', c).textContent = 'No es una imagen. Elija otra.'; return; }
+    if (T === F && !F.fin && F.fotos[0] && F.fotos[1]) { $('#carga').textContent = ''; F.escaneo += ahora() - t; leerDocumento('imagenes'); }
+  }; });
 }
 async function camara(i, t, hasta = 1) {
   const F = T;
@@ -293,13 +316,15 @@ async function camara(i, t, hasta = 1) {
     if (tomada) { if (F.trasFalla === 'sin resolver') F.trasFalla = 'repitió la foto'; leerDocumento('escanear'); } else marcar(F.metodo);
   };
   $('#cerrar').onclick = () => dlg.close();
-  $('#tomar').onclick = () => { if (F.P.doc) { F.fotos[i] = capturar($('video', dlg)); F.caras[i] = undefined; } if (i < hasta) { i++; cara(); } else { tomada = true; dlg.close(); } };
+  $('#tomar').onclick = () => { if (F.P.doc) { F.fotos[i] = capturar($('video', dlg)); F.previo[i] = undefined; } if (i < hasta) { i++; cara(); } else { tomada = true; dlg.close(); } };
   if (F.P.doc) {
-    $('#tomar').disabled = true; $('#nota').textContent = 'Llene el recuadro con el documento de prueba. La foto no sale de este equipo.';
+    $('#tomar').disabled = true; $('#nota').textContent = 'Llene el recuadro con la cédula, con buena luz y sin reflejos. La foto no sale de este equipo.';
     try {
-      flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
+      flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 2560 }, height: { ideal: 1440 } } });
       if (!dlg.open) { flujo.getTracks().forEach(x => x.stop()); return; }
-      const v = $('video', dlg); v.srcObject = flujo; v.hidden = false; $('#guia').hidden = true; $('#tomar').disabled = false;
+      const v = $('video', dlg); v.srcObject = flujo; v.hidden = false; $('#guia').hidden = true;
+      // Mientras la persona encuadra el reverso se intenta leer el código de barras: en video hay más oportunidades que en una sola foto.
+      (async () => { while (dlg.open && T === F && !F.codigo) { if (i === 1 && v.videoWidth) F.codigo = await buscarEnVideo(v).catch(() => null); await new Promise(x => setTimeout(x, 120)); } })(); $('#tomar').disabled = false;
     } catch {
       if (!dlg.open) return;
       F.camaraFallo = true; $('#guia').textContent = 'No pudimos abrir la cámara.'; $('#nota').textContent = 'Revise el permiso de la cámara en el navegador, o cierre y escriba los datos.'; $('#tomar').hidden = true; $('#cerrar').textContent = 'Cerrar';
@@ -308,41 +333,42 @@ async function camara(i, t, hasta = 1) {
   if (!$('#tomar')?.hidden) $('#tomar')?.focus();
 }
 async function leerDocumento(m) {
-  const l = $('#lectura'), F = T, p = F.p, real = !!F.P.doc && m === 'escanear', t = ahora();
+  const l = $('#lectura'), F = T, p = F.p, real = !!F.P.doc, t = ahora();
   F.metodo = m; F.leyendo = true; F.lector = real ? 'real' : 'simulado'; $('#e-metodo').textContent = ''; F.vistos.metodo = undefined; $('#datos').hidden = true;
   l.hidden = false; l.className = 'aviso leyendo'; l.textContent = F.P.pasos || F.P.doc ? 'Leyendo el documento…' : 'Leyendo el documento. No espere: siga con su contacto.';
-  // En las propuestas la lectura es simulada: dura lo que tardó la lectura real de esta persona y trae un apellido mal leído.
-  if (real) { for (const i of [0, 1]) if (!F.caras[i]) F.caras[i] = await leerCara(i, F.fotos[i]).catch(() => null); }
-  else { await new Promise(x => setTimeout(x, Math.min(10000, (mediana(S.lecturas) ?? 3) * 1000))); F.caras = [{ numero: p.numero, nombres: p.nombres, apellidos: p.leido }, { dia: p.dia, mes: p.mes, anio: p.anio, lugar: p.lugar }]; }
+  let lectura;
+  if (real) { lectura = await leerCedula(F.fotos, F.codigo, F.previo).catch(() => ({ datos: null, repetir: [0, 1] })); F.fotos = []; } // las fotos se borran apenas se leen
+  // En las propuestas la lectura es simulada: dura lo que tardó la real de esta persona. Con datos ficticios trae un apellido mal leído.
+  else { await new Promise(x => setTimeout(x, Math.min(10000, (mediana(S.lecturas) ?? 3) * 1000))); lectura = { datos: { numero: p.numero, nombres: p.nombres, apellidos: p.leido, dia: p.dia, mes: p.mes, anio: p.anio, lugar: p.lugar }, repetir: [] }; }
   if (T !== F || F.fin || F.metodo !== m) return;
   F.lectura += ahora() - t;
-  const faltan = [0, 1].filter(i => !F.caras[i]);
+  const faltan = lectura.repetir;
   if (faltan.length) F.fallos++;
-  if (!faltan.length && F.falla) { faltan.push(1); F.caras[1] = null; } // tarea F: la primera lectura siempre falla
+  else if (F.falla) { faltan.push(1); F.previo[1] = undefined; F.previo.codigo = undefined; F.codigo = null; } // tarea F: la primera lectura siempre falla
   F.falla = false; F.leyendo = false;
   if (faltan.length) {
     F.metodo = ''; F.trasFalla = 'sin resolver'; F.eventos.push({ c: 'metodo', tipo: 'falló la lectura', t: ahora() }); F.avisos.metodo = (F.avisos.metodo || 0) + 1;
     l.className = 'aviso'; l.innerHTML = `<strong>No pudimos leer ${faltan.length === 2 ? 'el documento' : faltan[0] ? 'la parte trasera' : 'la parte frontal'}.</strong> Acérquelo, evite los reflejos y mantenga quieto el celular.<br>`;
-    l.append(crear(faltan.length === 2 ? 'Repetir las fotos' : 'Repetir la foto', 'boton', () => camara(faltan[0], ahora(), faltan.at(-1))), ' ', crear('Escribir los datos', 'enlace', () => metodo('mano')));
+    l.append(crear(m === 'imagenes' ? 'Elegir otras imágenes' : faltan.length === 2 ? 'Repetir las fotos' : 'Repetir la foto', 'boton', () => { if (m === 'imagenes') metodo(m); else camara(faltan[0], ahora(), faltan.at(-1)); }), ' ', crear('Escribir los datos', 'enlace', () => metodo('mano')));
     return;
   }
   if (real) S.lecturas.push(seg(F.lectura));
   const foco = document.activeElement, antes = foco.getBoundingClientRect().top;
-  F.leidos = { ...F.caras[0], ...F.caras[1] };
+  F.leidos = lectura.datos; F.fuente = lectura.fuente || ''; F.previo = {};
   Object.entries(F.leidos).forEach(([i, v]) => { $('#' + i).value = v; });
-  F.leido = true; $('#datos').hidden = false; l.className = 'aviso'; l.innerHTML = '<strong>Compare con el documento.</strong> Corrija aquí lo que no coincida.';
+  F.leido = true; $('#datos').hidden = false; l.className = 'aviso'; l.innerHTML = `<strong>Compare con el documento.</strong> ${F.leidos.lugar ? 'Corrija aquí lo que no coincida.' : 'Falta el lugar de expedición: escríbalo.'}`;
   mostrar('metodo', false); refrescar();
   scrollBy(0, foco.getBoundingClientRect().top - antes); // los datos aparecen arriba: evita que salte lo que está escribiendo
 }
 
 // ---------- Cierre y resultados ----------
-const base = () => ({ sesion: S.id, participante: 'P' + String(S.n).padStart(3, '0'), inicio: T.inicio, propuesta: T.k, posicion: S.i + 1, persona: T.quien + 1, modalidad: S.modalidad, dispositivo: matchMedia('(max-width:680px)').matches ? 'celular' : matchMedia('(pointer:coarse)').matches ? 'tableta' : 'computador' });
+const base = () => ({ sesion: S.id, participante: 'P' + String(S.n).padStart(3, '0'), inicio: T.inicio, propuesta: T.k, posicion: S.i + 1, persona: S.propio || T.P.doc ? 'propia' : T.quien + 1, modalidad: S.modalidad, dispositivo: matchMedia('(max-width:680px)').matches ? 'celular' : matchMedia('(pointer:coarse)').matches ? 'tableta' : 'computador' });
 function terminar(completo) {
   if (!T || T.fin) return;
   T.fin = true; T.soltar();
-  const d = datos(), total = ahora() - T.t0, malos = completo ? datosDistintos(d, T.p, !!T.P.doc) : {}, cuales = Object.keys(malos), suma = o => Object.values(o).reduce((a, b) => a + b, 0), si = b => b ? 'sí' : 'no';
+  const d = datos(), total = ahora() - T.t0, malos = completo && !T.P.doc ? datosDistintos(d, T.p) : {}, cuales = Object.keys(malos), suma = o => Object.values(o).reduce((a, b) => a + b, 0), si = b => b ? 'sí' : 'no';
   // Dato que llegó mal leído y se envió igual: no es error de escritura.
-  const malLeidos = T.leido ? Object.keys(datosDistintos({ ...d, ...T.leidos }, T.p, true)) : [], sinCorregir = malLeidos.filter(c => malos[c] && controles(c).every(i => d[i] === T.leidos[i]));
+  const malLeidos = T.leido && !T.P.doc ? Object.keys(datosDistintos({ ...d, ...T.leidos }, T.p, true)) : [], sinCorregir = malLeidos.filter(c => malos[c] && controles(c).every(i => d[i] === T.leidos[i]));
   sinCorregir.forEach(c => { malos[c] = 'lectura sin corregir'; });
   if (dlg.open) dlg.close();
   if (!S.medir) { inicio(); return; }
@@ -350,18 +376,32 @@ function terminar(completo) {
     ...base(), metodo: T.metodo || 'ninguno', completo: si(completo),
     s_total: seg(total), s_escaneo: seg(T.escaneo), s_lectura: seg(T.lectura), s_tarjeta: seg(T.tarjeta), s_neto: seg(total - (T.P.doc ? 0 : T.escaneo) - T.tarjeta), s_tecleo: seg(suma(T.foco)),
     teclas: T.teclas, borrados: suma(T.borra), avisos: suma(T.avisos), intentos_fallidos: T.fallidos, sugerencias: T.sug, sugerencias_usadas: T.usadas, saltos: T.saltos, regresos: T.regresos,
-    correo2_pegado: T.P.doble ? si(T.pegado) : '', via_abreviada: T.via, lector: T.lector, fallos_lectura: T.lector === 'real' ? T.fallos : '', tras_falla: T.trasFalla, camara_fallo: T.P.escanea ? si(T.camaraFallo) : '',
-    datos_malos: completo ? cuales.length : '', cuales_malos: cuales.join(' '), correo_bien: completo && !T.P.doc ? si(!malos.correo) : '', direccion_bien: completo && !T.P.doc ? si(!malos.direccion) : '',
+    correo2_pegado: T.P.doble ? si(T.pegado) : '', via_abreviada: T.via, lector: T.lector, via_lectura: T.fuente, fallos_lectura: T.lector === 'real' ? T.fallos : '', tras_falla: T.trasFalla, camara_fallo: T.P.escanea ? si(T.camaraFallo) : '',
+    datos_malos: completo && !T.P.doc ? cuales.length : '', cuales_malos: cuales.join(' '), correo_bien: completo && !T.P.doc ? si(!malos.correo) : '', direccion_bien: completo && !T.P.doc ? si(!malos.direccion) : '',
     error_lectura_corregido: completo && malLeidos.length ? si(!sinCorregir.length) : '', facilidad: '',
     errores: [...T.eventos.map(x => [x.c, x.tipo, 'aviso', x.s ?? ''].join('~')), ...Object.entries(malos).map(([c, t]) => [c, t, 'quedó', ''].join('~'))].join('|'),
   };
   CAMPOS.forEach(c => { fila['s_' + c] = seg(T.foco[c] || 0); fila['borrados_' + c] = T.borra[c] || 0; fila['avisos_' + c] = T.avisos[c] || 0; });
+  // En la prueba de documento, lo escrito queda solo en memoria hasta comparar las tres tareas.
+  if (T.P.doc && completo) S.versiones.push({ fila, final: Object.fromEntries(['numero', 'nombres', 'apellidos', 'dia', 'mes', 'anio', 'lugar'].map(k => [k, d[k]])), leidos: T.leidos, fuente: T.fuente });
   guardar(fila);
   vista('¿Qué tan fácil fue?', 'Piense solo en la tarea que acaba de hacer.', `<div class="tarjeta"><div class="bloque"><div class="escala" role="group" aria-label="De 1, muy difícil, a 7, muy fácil">${[1, 2, 3, 4, 5, 6, 7].map(n => `<button type="button">${n}</button>`).join('')}</div><div class="extremos"><span>1 = muy difícil</span><span>7 = muy fácil</span></div></div></div>`);
-  $$('.escala button').forEach(b => { b.onclick = () => { guardar({ ...fila, facilidad: +b.textContent }); S.i++; if (S.i < S.cola.length) ficha(); else gracias(); }; });
+  $$('.escala button').forEach(b => { b.onclick = () => { fila.facilidad = +b.textContent; guardar({ ...fila }); S.i++; if (T.P.doc && !TAREAS[S.cola[S.i]?.k]) compararVersiones(); if (S.i < S.cola.length) ficha(); else gracias(); }; });
 }
+// Completa la calidad de las tareas de documento y conserva en memoria los datos correctos para la segunda parte.
+function compararVersiones() {
+  const ref = referencia(S.versiones);
+  if (ref) for (const { fila, final, leidos } of S.versiones) {
+    const malos = {}, malLeidos = leidos ? CAMPOS_DOC.filter(c => c !== 'lugar' || leidos.lugar).filter(c => errorPropio(c, leidos, ref)) : [];
+    for (const c of CAMPOS_DOC) { const e = errorPropio(c, final, ref); if (e) malos[c] = malLeidos.includes(c) && !errorPropio(c, final, { ...final, ...leidos }) ? 'lectura sin corregir' : e; }
+    const q = Object.keys(malos);
+    guardar({ ...fila, datos_malos: q.length, cuales_malos: q.join(' '), error_lectura_corregido: malLeidos.length ? (q.some(c => malos[c] === 'lectura sin corregir') ? 'no' : 'sí') : '', errores: [fila.errores, ...q.map(c => `${c}~${malos[c]}~quedó~`), ...malLeidos.map(c => `${c}~mal leído~aviso~`)].filter(Boolean).join('|') });
+  }
+  S.propio = ref && municipioListo(ref) ? ref : null; S.versiones = [];
+}
+const municipioListo = x => !validar('lugar', x.lugar) && !validar('nombres', x.nombres) && !validar('apellidos', x.apellidos);
 function gracias() {
-  T = null; const lejos = S.modalidad === 'a distancia';
+  const lejos = S.modalidad === 'a distancia'; T = null; S = null; // aquí se borran de la memoria los datos de la persona
   vista('Terminó. Gracias.', lejos ? 'Su ayuda mejora este formulario.' : 'Entregue el equipo a la persona que dirige la prueba.', `<div class="tarjeta"><div class="bloque"><p id="envio" role="status"></p>${lejos ? '' : '<div class="acciones"><button class="boton" id="otra">Nueva sesión</button><a class="boton claro" href="panel.html">Abrir el tablero</a></div>'}</div></div>`);
   if (!lejos) $('#otra').onclick = inicio;
   estadoEnvio(); sincronizar();

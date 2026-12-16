@@ -70,6 +70,8 @@ a.boton { display:inline-flex; align-items:center; text-decoration:none; }
 .metodo[aria-pressed=true] i { background:var(--verde); color:#fff; }
 .caras { display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-top:.5rem; }
 .cara { min-height:110px; border:1px solid var(--azul); border-radius:22px; background:#fff; color:var(--azul); cursor:pointer; padding:.75rem; }
+.cara input { width:100%; margin-top:.5rem; font-size:.875rem; }
+.lista { margin:0; padding-left:1.25rem; display:grid; gap:.5rem; }
 .cara.sola { width:100%; }
 .cara b,.cara small { display:block; }
 .cara.lista { background:#e3f4ec; border-color:var(--verde); color:var(--verde); }
@@ -96,7 +98,7 @@ a.boton { display:inline-flex; align-items:center; text-decoration:none; }
 dialog { border:0; border-radius:16px; padding:1.5rem; width:min(460px,100% - 2rem); }
 dialog::backdrop { background:rgb(0 20 45/.65); }
 dialog > * + * { margin-top:1rem; }
-.camara { aspect-ratio:1.6; border-radius:10px; background:#2b2b2b; color:#fff; display:grid; place-items:center; text-align:center; padding:1.5rem; outline:3px solid #fff; outline-offset:-14px; }
+.camara { aspect-ratio:1.586; border-radius:10px; background:#2b2b2b; color:#fff; display:grid; place-items:center; text-align:center; padding:1.5rem; outline:3px solid #fff; outline-offset:-14px; }
 .camara { position:relative; overflow:hidden; }
 .camara video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
 .camara span { position:relative; text-shadow:0 0 6px #000,0 0 2px #000; }
