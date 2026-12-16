@@ -1,5 +1,5 @@
-import { PROPUESTAS, TAREAS, CAMPOS, META, mediana, resumen, frecuencias, eventos, equilibrio, decidir, aCSV } from './logica.js';
-import { ENVIO } from './config.js';
+import { PROPUESTAS, CAMPOS, META, mediana, resumen, frecuencias, eventos, escaneo, decidir, aCSV } from './logica.js?v=20261216b';
+import { ENVIO } from './config.js?v=20261216b';
 
 const $ = s => document.querySelector(s), GUARDA = 'pruebas-primer-pago-clave';
 const esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`); // todo texto que llega del servidor pasa por aquí
@@ -47,17 +47,17 @@ function pintar() {
   $('#vivo').textContent = `En vivo. ${personas(f)} personas, ${f.length} tareas. Ahora mismo: ${personas(curso)} en prueba.`;
   const nueva = JSON.stringify(filas.map(x => [x.sesion, x.posicion, x.recibido, x.completo])); if (nueva === firma) return; firma = nueva;
   const abierto = [...document.querySelectorAll('#salida details')].map(d => d.open);
-  const D = decidir(f), listas = D.filter(r => r.personas >= META), q = equilibrio(f), E = ok.filter(x => x.propuesta === 'E' && x.lector === 'real'), fallo = E.length ? 100 * E.filter(x => +x.fallos_lectura > 0).length / E.length : null;
-  const doc = k => ok.filter(x => x.propuesta === k), med = (l, k) => mediana(l.filter(x => x[k] !== '').map(x => x[k]));
+  const D = decidir(f), listas = D.filter(r => r.personas >= META), q = escaneo(f);
+  const med = (l, k) => mediana(l.filter(x => x[k] !== '').map(x => x[k]));
   const F = frecuencias(f), saltos = ok.reduce((a, x) => a + +x.saltos, 0), regresos = ok.reduce((a, x) => a + +x.regresos, 0);
   const R = resumen(f), P = Object.keys(PROPUESTAS);
   const menor = Math.min(...D.filter(r => r.personas).map(r => r.personas), Infinity);
   $('#salida').innerHTML = `
   <section class="tarjeta bloque"><h2>Flujo recomendado</h2><p class="grande">${listas.length === D.length ? `${D.map(r => r.gana || 'cualquiera').map((g, i) => `${D[i].titulo}: ${g.toLowerCase()}`).join(' · ')}` : menor === Infinity ? 'Aún no hay datos. Aparecerán aquí cuando alguien termine una tarea.' : `Todavía no decida: faltan personas. Meta: ${META} por decisión.`}</p>
   <div class="decisiones">${D.map(r => `<div><span class="ayuda">${r.titulo}</span><b>${r.personas ? r.gana || 'Empate' : '–'}</b>${r.personas ? `<span>${RAZON[r.razon](r)}</span>` : ''}<span class="estado ${r.estado}">${ESTADO[r.estado](r)}</span></div>`).join('')}</div></section>
-  <section class="tarjeta bloque"><h2>¿Escanear ahorra tiempo?</h2>${barras('Segundos para llenar los datos del documento (mediana)', Object.entries(TAREAS).map(([k, t]) => { const l = doc(k), m = med(l, 's_neto'); return [t.nombre, m, seg(m), `${t.nombre}: ${seg(m)}. ${l.length} tareas.`, k === 'M']; }), true)}
-  <p>${q && q.n < META ? `Por ahora, con ${q.n} ${q.n === 1 ? 'persona' : 'personas'}: ` : ''}${!q ? 'Falta completar las tres tareas para comparar.' : q.tasa === 0 ? '<b>Escanear no ahorra tiempo,</b> ni cuando la lectura sale bien.' : q.tasa === 100 ? '<b>Escanear ahorra tiempo</b> incluso cuando la lectura falla una vez.' : `<b>Escanear ahorra tiempo si fallan menos de ${q.tasa} de cada 100 lecturas.</b>`}${fallo === null ? '' : ` En la prueba fallaron <b>${num(fallo)} de cada 100</b>.`}</p>
-  ${E.length ? `<p class="ayuda">Tomar las fotos: ${seg(med(E, 's_escaneo'))}. Leerlas: ${seg(med(E, 's_lectura'))}. Se leyó por código de barras en ${num(100 * E.filter(x => x.via_lectura === 'código de barras').length / E.length)} de cada 100. El lector de la prueba no es el de la entidad.</p>` : ''}</section>
+  <section class="tarjeta bloque"><h2>¿Escanear ahorra tiempo?</h2>${barras('Tiempo para tener listos los datos del documento (mediana)', [['Escanear, lectura a la primera', q.bien, seg(q.bien)], ['Escanear, con alguna falla', q.con, seg(q.con)], ['Escribir a mano', q.mano, seg(q.mano), '', true]], true)}
+  <p>${!q.n || q.mano === null ? 'Falta completar al menos un escaneo y una escritura a mano.' : `${q.personas < META ? `Por ahora, con ${q.personas} ${q.personas === 1 ? 'persona' : 'personas'}: ` : ''}${q.todas < q.mano ? `<b>escanear ahorra ${seg(q.mano - q.todas)}.</b>` : '<b>escanear no ahorra tiempo.</b>'}${q.tasa === null || q.tasa === 0 || q.tasa === 100 ? '' : ` Deja de ahorrar si fallan más de ${q.tasa} de cada 100 lecturas.`}`}</p>
+  ${q.n ? `<p>Fallaron <b>${num(q.fallaron)} de cada 100</b> escaneos (${q.n} en total). ${num(q.codigo)} de cada 100 se leyeron por código de barras.</p>` : ''}</section>
   <section class="tarjeta bloque"><h2>Comparación por decisión</h2><div class="pares">${D.map(r => `<h3>${r.titulo}</h3>${barras('Tiempo (mediana)', [r.a, r.b].map((x, i) => [x.nombre, x.tiempo, seg(x.tiempo), `${x.nombre}: ${seg(x.tiempo)}. ${x.n} tareas.`, i]))}${barras('Envíos con datos malos', [r.a, r.b].map((x, i) => [x.nombre, x.malos, pct(x.malos), `${x.nombre}: ${pct(x.malos)} de ${x.n} tareas. Facilidad: ${x.facilidad === null ? '–' : num(x.facilidad)} de 7.`, i]))}`).join('')}</div>
   <p>Saltos automáticos: ${saltos}. La persona se devolvió en <b>${saltos ? pct(100 * regresos / saltos) : '–'}</b>${saltos && regresos / saltos > .1 ? ': estorban, conviene quitarlos' : ''}.</p></section>
   <section class="tarjeta bloque"><h2>Errores más frecuentes</h2>${F.length ? barras('Veces que ocurrió', F.slice(0, 10).map(x => [`${NOMBRE[x.campo] || x.campo}: ${x.tipo}${x.etapa === 'quedó' ? ' (se envió así)' : ''}`, x.veces, String(x.veces), `${x.veces} veces. ${x.s === null ? '' : `Corregirlo toma ${seg(x.s)}.`}`]), true) + detalle(tabla(['Campo', 'Tipo de error', 'Veces', 'Tiempo para corregir'], F.map(x => [esc(NOMBRE[x.campo] || x.campo), esc(x.tipo) + (x.etapa === 'quedó' ? ' (se envió así)' : ''), x.veces, seg(x.s)]))) : '<p>Aún no hay errores.</p>'}</section>

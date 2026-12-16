@@ -1,24 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orden, ordenDoc, PROPUESTAS, PERSONAS, COLUMNAS, validar, sugerirCorreo, celular, municipio, tipoVia, interpretarDireccion, clasificar, datosDistintos, aCSV, resumen, frecuencias, equilibrio, decidir, azar, leerCodigo, leerMRZ, leerFrente, leerImpreso, unirLectura, referencia, errorPropio, MUNICIPIOS, DECISIONES } from './logica.js';
+import { orden, tareas, PROPUESTAS, COLUMNAS, RURAL, validar, sugerirCorreo, celular, municipio, tipoVia, interpretarDireccion, clasificar, aCSV, resumen, frecuencias, escaneo, decidir, azar, leerCodigo, leerMRZ, leerFrente, leerImpreso, unirLectura, referencias, error, valor, MUNICIPIOS, DECISIONES } from './logica.js';
 import { limpiar } from './servidor/index.js';
 
-const p = PERSONAS[0], bien = { ...p, medio: 'PSE' }, HOY = new Date(2026, 11, 16);
+const HOY = new Date(2026, 11, 16);
 const fila = x => ({ ...Object.fromEntries(COLUMNAS.map(c => [c, ''])), completo: 'sí', ...x });
 
 test('orden: cada tarea pasa por cada posición', () => {
   for (let i = 0; i < 4; i++) assert.equal(new Set([1, 2, 3, 4].map(n => orden(n)[i])).size, 4);
-  for (let i = 0; i < 3; i++) for (const k of 'EFM') assert.equal([1, 2, 3, 4, 5, 6].filter(n => ordenDoc(n)[i] === k).length, 2);
+  assert.equal([1, 2, 3, 4, 5, 6, 7, 8].filter(n => tareas(n)[0] === 'M').length, 4); assert.equal(new Set(tareas(5)).size, 5);
 });
 test('las cuatro propuestas equilibran las tres decisiones', () => {
   const P = Object.values(PROPUESTAS), r = ['pasos', 'doble', 'abierta'];
   for (const a of r) for (const b of r) if (a !== b) for (const x of [true, false]) for (const y of [true, false]) assert.equal(P.filter(q => q[a] === x && q[b] === y).length, 1);
-});
-test('todas las personas ficticias son válidas', () => {
-  for (const x of PERSONAS) {
-    for (const c of ['numero', 'nombres', 'apellidos', 'lugar', 'celular', 'correo', 'fecha', 'direccion']) assert.equal(validar(c, x[c], x, HOY), null, c);
-    assert.deepEqual(datosDistintos({ ...x, medio: 'PSE' }, x), {});
-  }
 });
 test('tipo de vía: abreviaturas y errores frecuentes', () => {
   const casos = { Calle: 'calle CLL cl. kll clle Cale kalle callle', Carrera: 'cra KRA cr kr k carr karrera carera Carrrera', Avenida: 'av ave avda Av. abenida avenda', Diagonal: 'dg diag diagnal', Transversal: 'tv transv trasversal tranversal', Circular: 'cir circular', Autopista: 'aut autopsta' };
@@ -35,7 +29,8 @@ test('dirección abierta: se estandariza', () => {
   assert.equal(interpretarDireccion('15 13 20').falta, 'via');
   assert.equal(interpretarDireccion('calle 15').falta, 'numeros');
   assert.equal(interpretarDireccion('calle 15 1320').falta, 'numeros');
-  assert.deepEqual(datosDistintos({ ...bien, abierta: true, direccion: 'kll 15 13 20' }, p), {});
+  assert.equal(validar('direccion', 'Conjunto El Bosque casa 4', { abierta: true, direccionAceptada: 'Conjunto El Bosque casa 4' }), null);
+  assert.equal(validar('direccion', '', { via: RURAL, otra: 'Vereda La Esperanza' }), null); assert.ok(validar('direccion', '', { via: RURAL, otra: '' }));
 });
 test('correo: sugiere dominios mal escritos y respeta los demás', () => {
   assert.equal(sugerirCorreo('laura@gmial.com'), 'laura@gmail.com'); assert.equal(sugerirCorreo('laura@empresa.gov.co'), null);
@@ -56,7 +51,6 @@ test('municipio y apellidos', () => {
 test('clasifica el error sin devolver valores', () => {
   assert.equal(clasificar('Arguello Díaz', 'Argüello Díaz'), 'tilde, diéresis o eñe'); assert.equal(clasificar('9871234506', '9871234560'), 'dos caracteres invertidos');
   assert.equal(clasificar('987123456', '9871234560'), 'falta un carácter'); assert.equal(clasificar('98712345600', '9871234560'), 'sobra un carácter'); assert.equal(clasificar('9871234561', '9871234560'), 'un carácter cambiado');
-  assert.deepEqual(datosDistintos({ ...bien, apellidos: p.leido, correo: 'x@y.co' }, p), { apellidos: 'tilde, diéresis o eñe', correo: 'dato distinto' });
 });
 test('resumen, frecuencias y CSV', () => {
   const a = fila({ propuesta: 'A', s_neto: 90, avisos: 2, datos_malos: 0, errores: 'correo~dominio mal escrito~aviso~4|correo~dominio mal escrito~aviso~8' });
@@ -64,12 +58,14 @@ test('resumen, frecuencias y CSV', () => {
   assert.equal(r.tiempo, 110); assert.equal(r.menos2, 50); assert.deepEqual(frecuencias([a]), [{ campo: 'correo', tipo: 'dominio mal escrito', etapa: 'aviso', veces: 2, s: 6 }]);
   assert.equal(aCSV([a]).split('\r\n').length, 2);
 });
-test('equilibrio del escaneo', () => {
-  const d = (e, f, m) => [['E', e], ['F', f], ['M', m]].map(([propuesta, s_neto]) => fila({ propuesta, s_neto }));
-  assert.equal(equilibrio(d(20, 60, 40)).tasa, 50); assert.equal(equilibrio(d(45, 60, 40)).tasa, 0); assert.equal(equilibrio(d(20, 35, 40)).tasa, 100); assert.equal(equilibrio([]), null);
+test('escanear frente a escribir, con las fallas que de verdad ocurran', () => {
+  const s = (fallos_lectura, s_documento) => fila({ sesion: 'a', propuesta: 'A', via_lectura: 'MRZ', fallos_lectura, s_documento }), m = x => fila({ sesion: 'a', propuesta: 'M', s_documento: x });
+  const e = escaneo([s(0, 20), s(0, 20), s(0, 20), s(1, 60), m(40)]); assert.deepEqual([e.bien, e.con, e.mano, e.tasa, e.fallaron], [20, 60, 40, 50, 25]);
+  assert.equal(escaneo([s(0, 50), s(1, 60), m(40)]).tasa, 0); assert.equal(escaneo([s(0, 20), m(40)]).tasa, null); assert.equal(escaneo([]).n, 0);
+  assert.equal(escaneo([s(0, 20), fila({ sesion: 'a', propuesta: 'B', fallos_lectura: 1, s_documento: 70 }), m(40)]).con, 70);
 });
 test('decide: primero calidad, luego tiempo, y pide 12 personas', () => {
-  const s = (n, e, m, maloE = 0) => Array.from({ length: n }, (_, i) => [fila({ sesion: 's' + i, propuesta: 'E', s_neto: e, datos_malos: maloE, facilidad: 6 }), fila({ sesion: 's' + i, propuesta: 'M', s_neto: m, datos_malos: 0, facilidad: 5 })]).flat();
+  const s = (n, e, m, maloE = 0) => Array.from({ length: n }, (_, i) => [fila({ sesion: 's' + i, propuesta: 'A', via_lectura: 'MRZ', fallos_lectura: 0, s_documento: e, datos_malos: maloE, doc_malos: maloE, facilidad: 6 }), fila({ sesion: 's' + i, propuesta: 'M', s_documento: m, datos_malos: 0, doc_malos: 0, facilidad: 5 })]).flat();
   const doc = f => decidir(f)[0];
   assert.deepEqual([doc(s(12, 20, 40)).gana, doc(s(12, 20, 40)).razon, doc(s(12, 20, 40)).estado], ['Escanear', 'tiempo', 'clara']);
   assert.deepEqual([doc(s(12, 20, 40, 1)).gana, doc(s(12, 20, 40, 1)).razon], ['Escribir a mano', 'calidad']);
@@ -102,13 +98,23 @@ test('une las lecturas y pide solo la cara que falta', () => {
   const u = unirLectura(c, '', '27-MAR-1990\n12-ABR-2008 POPAYAN'); assert.equal(u.fuente, 'código de barras'); assert.equal(u.datos.lugar, 'Popayán, Cauca'); assert.equal(u.datos.nombres, 'Laura Marcela');
   assert.deepEqual(unirLectura(null, '', '').repetir, [0, 1]); assert.deepEqual(unirLectura(null, 'NUIP 9.871.234.560\nApellidos\nDIAZ\nNombres\nLAURA', '').repetir, [1]);
 });
-test('sin datos ficticios: la referencia sale del código o de dos versiones iguales', () => {
-  const d = { numero: '9871234560', nombres: 'Laura Marcela', apellidos: 'Muñoz Díaz', dia: '27', mes: '3', anio: '1990', lugar: 'Popayán, Cauca' }, v = (x, o) => ({ final: { ...d, ...x }, ...o });
-  const ref = referencia([v({}), v({ apellidos: 'Muñoz Dias' }), v({})]); assert.equal(ref.apellidos, 'Muñoz Díaz');
-  assert.equal(errorPropio('apellidos', { apellidos: 'MUÑOZ DIAZ' }, ref), null); assert.equal(errorPropio('apellidos', { apellidos: 'Munoz Diaz' }, ref), 'tilde, diéresis o eñe'); assert.equal(errorPropio('apellidos', { apellidos: 'Muñoz Dias' }, ref), 'un carácter cambiado');
-  assert.equal(errorPropio('lugar', { lugar: 'popayan' }, ref), null); assert.equal(errorPropio('fecha', { dia: '27', mes: '03', anio: '1990' }, ref), null);
-  assert.equal(referencia([v({ numero: '1' }), v({ numero: '2' })]), null);
-  assert.equal(referencia([v({ numero: '1' }, { fuente: 'código de barras', leidos: d }), v({ numero: '1' })]).numero, '9871234560');
+test('la referencia sale de la cédula, de la coincidencia o de lo que confirma la persona', () => {
+  const d = { numero: '9871234560', nombres: 'Laura Marcela', apellidos: 'Muñoz Díaz', dia: '27', mes: '3', anio: '1990', lugar: 'Popayán, Cauca', celular: '300 010 0247', correo: 'Ana@gmail.com', abierta: true, direccion: 'cll 15 13 20' };
+  const v = (x, o) => ({ final: { ...d, ...x }, ...o }), casillas = { abierta: false, via: 'Calle', via1: '15', via2: '13', placa: '20' };
+  const { ref, dudas } = referencias([v({}), v({ correo: 'ana@gmail.com', apellidos: 'MUÑOZ DIAZ' }), v({ ...casillas, celular: '+57 3000100247' })]); assert.deepEqual(dudas, []);
+  assert.equal(error('direccion', { ...d, ...casillas }, ref), null); assert.equal(error('direccion', { ...d, ...casillas, placa: '21' }, ref), 'un carácter cambiado');
+  assert.equal(error('correo', { correo: 'ANA@gmail.com' }, ref), null); assert.equal(error('correo', { correo: 'ana@gmial.com' }, ref), 'dos caracteres invertidos');
+  assert.equal(error('apellidos', { apellidos: 'Munoz Diaz' }, ref), 'tilde, diéresis o eñe'); assert.equal(error('fecha', { dia: '27', mes: '03', anio: '1990' }, ref), null);
+  // El lector se equivoca igual en cuatro escaneos: no gana por mayoría.
+  const mal = [v({}), ...Array(4).fill(v({ apellidos: 'Muñozz Díaz' }))], r = referencias(mal); assert.equal(r.ref.apellidos, undefined); assert.deepEqual(r.dudas, [{ c: 'apellidos', opciones: ['Muñoz Díaz', 'Muñozz Díaz'] }]);
+  assert.equal(error('apellidos', { apellidos: 'Muñozz Díaz' }, r.ref), undefined); assert.equal(error('apellidos', { apellidos: 'Muñozz Díaz' }, referencias(mal, { apellidos: 'Muñoz Díaz' }).ref), 'sobra un carácter');
+  assert.equal(referencias([v({ numero: '1' }, { fuente: 'código de barras', leidos: d }), v({ numero: '2' })]).ref.numero, '9871234560');
+  assert.equal(valor({ abierta: false, via: RURAL, otra: 'Vereda La Unión ' }, 'direccion'), valor({ abierta: true, direccion: 'vereda la union' }, 'direccion'));
+});
+test('cédula digital: la MRZ corrige un nombre mal leído en el frente', () => {
+  const m = 'ICCOL0000000010<<<<<<<<<<<<<<<\n9003277F3001011COL9871234560<8\nARGUELLO<DIAZ<<LAURA<MARCELA<<', f = a => `NUIP 9.871.234.560\nApellidos\n${a}\nNombres\nLAURA MARCELA`;
+  assert.equal(unirLectura(null, f('ARGÜELLO DÍAZ'), m).datos.apellidos, 'Argüello Díaz'); assert.equal(unirLectura(null, f('ARGÚUELLO DÍAZ'), m).datos.apellidos, 'Arguello Diaz');
+  assert.equal(unirLectura(null, f('ARGÚUELLO DÍAZ') + '\n27 MAR 1990', m.replace('9003277', '92003277')).datos.apellidos, 'Arguello Diaz');
 });
 test('municipios oficiales y nombres cortos', () => {
   assert.equal(MUNICIPIOS.length, 1122); assert.equal(municipio('cucuta'), 'San José de Cúcuta, Norte de Santander'); assert.equal(municipio('Bogotá D.C'), 'Bogotá, D. C.'); assert.equal(municipio('tumaco'), 'San Andrés de Tumaco, Nariño');

@@ -2,22 +2,36 @@
 
 Prototipo para comparar opciones con personas. Mide tiempo, escritura y tipos de error. No recibe pagos y no es un sitio oficial.
 
-## Parte 1. Documento: ¿escanear ahorra tiempo?
+## Qué hace cada persona
 
-| Tarea | Qué pasa |
+Cinco tareas, siempre con **su propia cédula y sus propios datos**. No hay datos inventados ni cámara simulada.
+
+| Tarea | Qué hace |
 |---|---|
-| **E** | Escanea |
-| **F** | Escanea, la primera lectura falla siempre y la persona decide: repetir la foto o escribir |
-| **M** | Escribe los datos a mano |
+| **M** | Escribe a mano los datos de su cédula |
+| **A, B, C, D** | Escanea su cédula y llena el formulario completo |
 
-Cada persona usa **su propia cédula**, amarilla o digital:
+El escaneo es obligatorio en A, B, C y D. Solo se puede adjuntar imágenes o escribir después de intentarlo, como pasaría si falla.
 
-- **Amarilla:** lee el código de barras del reverso (número, nombres, apellidos y nacimiento) y el texto impreso (lugar de expedición).
-- **Digital:** lee la zona MRZ del reverso y el texto del frente.
+| | Páginas | Correo | Dirección |
+|---|---|---|---|
+| **A** | Una | Una vez | Campo abierto |
+| **B** | Una | Dos veces | Casillas |
+| **C** | Tres pasos | Una vez | Casillas |
+| **D** | Tres pasos | Dos veces | Campo abierto |
 
-Se miden solos el tiempo de las fotos, el de la lectura y las lecturas que fallan. El lector es de uso libre (ZXing y Tesseract). **No es el de la entidad**, así que sus tiempos y fallas pueden ser distintos.
+Cada persona ve cada opción dos veces. Por eso bastan cuatro versiones para tomar las tres decisiones. La cuarta decisión, escanear o escribir, compara M con las otras.
 
-**Cómo se sabe qué dato está mal.** La referencia es el código de barras. Si no se pudo leer, se usa lo que coincide en dos de las tres tareas. Si nada coincide, la calidad de esa persona queda sin dato. Las tildes no cuentan como error; la eñe sí, cuando la referencia la trae.
+## El escáner
+
+Ocupa toda la pantalla. Avisa si hay poca luz, reflejo, movimiento o desenfoque, y toma las fotos solo. También tiene botón para tomarla a mano y linterna, si el celular lo permite.
+
+- **Cédula amarilla:** lee el código de barras del reverso (número, nombres, apellidos y nacimiento) y el lugar de expedición impreso.
+- **Cédula digital:** lee la zona MRZ del reverso y el texto del frente.
+
+El lector es de uso libre (ZXing y Tesseract). **No es el de la entidad.**
+
+**Cómo se sabe qué dato está mal.** La referencia es el código de barras. Para lo demás, se comparan las tareas entre sí. Si no coinciden, al final la persona dice cuál es el dato correcto. Las tildes no cuentan como error; la eñe sí.
 
 ### Privacidad
 
@@ -28,17 +42,6 @@ Se miden solos el tiempo de las fotos, el de la lectura y las lecturas que falla
 - Jurídica debe revisar el texto de autorización antes de una prueba amplia (Ley 1581 de 2012).
 
 El tablero calcula cuántas lecturas de cada 100 pueden fallar antes de que escanear deje de ahorrar tiempo, y lo compara con las que fallaron en la prueba.
-
-## Parte 2. Formulario: tres decisiones en cuatro versiones
-
-| | Páginas | Correo | Dirección |
-|---|---|---|---|
-| **A** | Una | Una vez | Campo abierto |
-| **B** | Una | Dos veces | Casillas |
-| **C** | Tres pasos | Una vez | Casillas |
-| **D** | Tres pasos | Dos veces | Campo abierto |
-
-Cada persona ve las cuatro y, con ellas, cada opción dos veces. Por eso bastan cuatro versiones para tomar tres decisiones.
 
 ## Resultados en vivo
 
@@ -56,9 +59,9 @@ Pide 12 personas por decisión. «Diferencia clara» significa que sería raro v
 
 **Ensayo.** Pruebe primero con el tipo de sesión «Ensayo». Esos datos no cuentan.
 
-**Presencial.** Asigne un número a cada persona. Use 12 personas o múltiplos de 12, para equilibrar el orden de las dos partes. Incluya celulares de gama baja y personas mayores.
+**Presencial.** Asigne un número a cada persona. Use 16 personas, u otro múltiplo de 8, para equilibrar el orden. El tablero pide 12 como mínimo. Incluya celulares de gama baja y personas mayores.
 
-**A distancia.** Envíe el enlace con `?p=` y un número distinto para cada persona. Hace las dos partes con su propia cédula y su celular.
+**A distancia.** Envíe el enlace con `?p=` y un número distinto para cada persona. Hace la prueba completa con su cédula y su celular.
 
 Si se va la conexión, los datos esperan en el equipo y se envían al volver. No cierre la página hasta leer «Resultados guardados».
 
@@ -70,7 +73,8 @@ Nunca se guarda lo que la persona escribe, ni fotos. Solo, si el tipo de vía ve
 
 | Columna | Significado |
 |---|---|
-| `s_neto` | Segundos de la tarea. Descuenta «Ver mis datos» y, en la parte 2, la cámara simulada |
+| `s_neto` | Segundos de toda la tarea |
+| `s_documento` | Segundos hasta tener los datos de la cédula: abrir la cámara, leer, repetir si falla y corregir. No incluye el tiempo de solo mirar lo leído |
 | `s_<campo>`, `borrados_<campo>`, `avisos_<campo>` | Segundos, borrados y avisos de error en cada campo |
 | `saltos`, `regresos` | Saltos automáticos y veces que la persona se devolvió |
 | `via_abreviada` | Abreviatura escrita: cll, kra… Sirve para ampliar la lista |
@@ -79,7 +83,7 @@ Nunca se guarda lo que la persona escribe, ni fotos. Solo, si el tipo de vía ve
 | `fallos_lectura`, `tras_falla` | Lecturas que fallaron solas y qué hizo la persona |
 | `camara_fallo` | Si la cámara no abrió |
 | `datos_malos`, `cuales_malos` | Datos enviados que no coinciden con la referencia |
-| `error_lectura_corregido` | Si la persona corrigió los datos mal leídos. En la parte 2 la lectura es simulada y trae a propósito un apellido mal leído |
+| `error_lectura_corregido` | Si la persona corrigió los datos que el lector leyó mal |
 | `errores` | Cada error: campo, tipo, si fue aviso o se envió así, y segundos para corregir |
 
 «Descargar errores» entrega la misma lista con un error por fila.
@@ -87,7 +91,7 @@ Nunca se guarda lo que la persona escribe, ni fotos. Solo, si el tipo de vía ve
 ## Límites
 
 - El lector se probó con muestras sintéticas. Falta confirmar con cédulas reales; haga primero varios ensayos.
-- En la parte 2 la captura es simulada. La lectura dura lo que tardó la real de esa persona. Los datos de contacto son inventados, para saber si el correo y la dirección quedaron bien.
+- Si alguien escribe mal un dato igual en todas las tareas, la prueba no puede detectarlo.
 - Solo cédula de ciudadanía. No lee cédula de extranjería ni PDF.
 
 ## Desarrollo

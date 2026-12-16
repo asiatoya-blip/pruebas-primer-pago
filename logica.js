@@ -8,24 +8,13 @@ export const PROPUESTAS = {
   C: { nombre: 'Tres pasos, correo una vez, dirección en casillas', pasos: true, doble: false, abierta: false },
   D: { nombre: 'Tres pasos, correo dos veces, dirección abierta', pasos: true, doble: true, abierta: true },
 };
-export const TAREAS = {
-  E: { nombre: 'Escanear', doc: true, escanea: true },
-  F: { nombre: 'Escanear cuando falla una lectura', doc: true, escanea: true, falla: true },
-  M: { nombre: 'Escribir a mano', doc: true },
-};
+export const TAREAS = { M: { nombre: 'Escribir a mano', doc: true } };
 // Cuadrado latino balanceado: cada propuesta pasa por cada posición y sigue a cada otra una vez.
 const ORDENES = ['ABDC', 'BCAD', 'CDBA', 'DACB'];
 export const orden = n => [...ORDENES[(((n - 1) % 4) + 4) % 4]];
-const ORDENES_DOC = ['EFM', 'FME', 'MEF', 'MFE', 'EMF', 'FEM'];
-export const ordenDoc = n => [...ORDENES_DOC[(((n - 1) % 6) + 6) % 6]];
-
-// Personas ficticias. Ninguna cédula colombiana empieza hoy por 9 con 10 cifras.
-export const PERSONAS = [
-  { nombres: 'Laura Marcela', apellidos: 'Argüello Díaz', leido: 'Arguello Díaz', numero: '9871234560', dia: '27', mes: '3', anio: '1990', lugar: 'Florencia, Caquetá', celular: '3000100247', correo: 'laura.prueba27@gmail.com', via: 'Calle', via1: '15', via2: '13', placa: '20', vive: 'la calle quince, número trece, veinte', pasaporte: 'Ordinario' },
-  { nombres: 'Jorge Andrés', apellidos: 'Muñoz Peña', leido: 'Munoz Peña', numero: '9862345170', dia: '14', mes: '8', anio: '1985', lugar: 'Pitalito, Huila', celular: '3010200358', correo: 'jorge.prueba14@hotmail.com', via: 'Carrera', via1: '22', via2: '18', placa: '45', vive: 'la carrera veintidós, número dieciocho, cuarenta y cinco', pasaporte: 'Ejecutivo' },
-  { nombres: 'Diana Lucía', apellidos: 'Núñez Ávila', leido: 'Nunez Ávila', numero: '9853416270', dia: '19', mes: '6', anio: '1992', lugar: 'Popayán, Cauca', celular: '3020300469', correo: 'diana.prueba19@gmail.com', via: 'Calle', via1: '34', via2: '21', placa: '62', vive: 'la calle treinta y cuatro, número veintiuno, sesenta y dos', pasaporte: 'Ordinario' },
-  { nombres: 'Pedro Antonio', apellidos: 'Güiza Ríos', leido: 'Guiza Ríos', numero: '9844527310', dia: '11', mes: '4', anio: '1978', lugar: 'Ibagué, Tolima', celular: '3030400571', correo: 'pedro.prueba11@hotmail.com', via: 'Carrera', via1: '12', via2: '26', placa: '73', vive: 'la carrera doce, número veintiséis, setenta y tres', pasaporte: 'Ejecutivo' },
-];
+// Escribir a mano va de primera para la mitad de las personas y de última para la otra mitad.
+export const tareas = n => n % 8 < 4 ? ['M', ...orden(n)] : [...orden(n), 'M'];
+export const RURAL = 'Rural u otra';
 export const DOMINIOS = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com'];
 
 const plano = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -133,10 +122,12 @@ export function validar(campo, v, todo = {}, hoy = new Date()) {
       return t.toLowerCase() === (todo.correo || '').trim().toLowerCase() ? null : falla('los correos no coinciden', 'Los dos correos no son iguales. Revíselos.');
     case 'direccion': {
       if (todo.abierta) {
+        if (t && todo.direccionAceptada === t) return null;
         const { falta } = interpretarDireccion(t);
-        return !falta ? null : falta === 'vacia' ? falla('vacío', 'Escriba su dirección.') : falta === 'via' ? falla('tipo de vía no reconocido', 'Empiece por calle, carrera, avenida o vereda.') : falla('dirección incompleta', 'Faltan números. Ejemplo: Calle 15 # 13 - 20');
+        return !falta ? null : falta === 'vacia' ? falla('vacío', 'Escriba su dirección.') : falta === 'via' ? falla('tipo de vía no reconocido', 'No reconocimos el tipo de vía. Ejemplo: Calle 15 # 13 - 20') : falla('dirección incompleta', 'Faltan números. Ejemplo: Calle 15 # 13 - 20');
       }
       const c = ['via', 'via1', 'via2', 'placa'].map(k => (todo[k] || '').trim());
+      if (c[0] === RURAL) return (todo.otra || '').trim().length > 4 ? null : falla('vacío', 'Escriba cómo se llega: vereda, finca o kilómetro.');
       if (c.every(x => !x)) return falla('vacío', 'Complete la dirección.');
       return c[0] && c.slice(1).every(x => /\d/.test(x)) ? null : falla('dirección incompleta', 'Complete el tipo de vía y los tres números.');
     }
@@ -164,7 +155,7 @@ export function leerCodigo(bytes) {
 }
 // Zona MRZ de la cédula digital (tres renglones). Solo se acepta si cuadra el dígito de control de la fecha.
 export function leerMRZ(texto) {
-  const l = renglones(texto.toUpperCase()).map(x => x.replace(/\s/g, '').replace(/[«‹(]/g, '<')), num = x => x.replace(/[OQD]/g, '0').replace(/[IL]/g, '1').replace(/S/g, '5').replace(/B/g, '8');
+  const l = renglones(texto.toUpperCase()).map(x => x.replace(/[\s.,_-]/g, '').replace(/[«‹(]/g, '<')), num = x => x.replace(/[OQD]/g, '0').replace(/[IL]/g, '1').replace(/S/g, '5').replace(/B/g, '8');
   for (const [i, x] of l.entries()) {
     const m = x.match(/([0-9OQDILSB]{7})([MF<])([0-9OQDILSB]{7})C[O0]L([0-9OQDILSB]{8,10})/); if (!m) continue;
     const f = num(m[1]), suma = [...f.slice(0, 6)].reduce((a, c, j) => a + c * [7, 3, 1][j % 3], 0) % 10; if (suma !== +f[6]) continue;
@@ -173,6 +164,11 @@ export function leerMRZ(texto) {
     return { numero: num(m[4]).replace(/^0+/, ''), ...(ap.length > 2 && no.length > 2 && { apellidos: limpio(ap), nombres: limpio(no) }), ...fecha };
   }
   return null;
+}
+// El renglón de nombres sirve aunque no se haya podido validar el de fechas.
+function nombresMRZ(texto) {
+  const x = renglones(texto.toUpperCase()).map(t => t.replace(/\s/g, '')).find(t => /^[A-Z]{2,}(<[A-Z]{2,})*<<[A-Z]{2,}(<[A-Z]{2,})*<*$/.test(t)); if (!x) return null;
+  const [a, n] = x.split('<<'); return { apellidos: a.replace(/</g, ' ').trim(), nombres: n.replace(/</g, ' ').trim() };
 }
 // Texto del frente. En la amarilla el rótulo va debajo del dato; en la digital, encima.
 export function leerFrente(texto) {
@@ -194,27 +190,42 @@ function parecido(n) { const t = plano(n).replace(/[^a-z ]/g, '').trim(), c = NO
 // Une todo lo leído. `repetir` dice qué cara falta (0 frente, 1 reverso).
 export function unirLectura(codigo, frente, reverso) {
   const mrz = codigo ? null : leerMRZ(reverso), fr = leerFrente(frente), ir = leerImpreso(reverso), iF = leerImpreso(frente), n = codigo || mrz;
-  const fecha = n || ir.nacimiento || iF.nacimiento, quien = codigo || fr || (mrz?.nombres ? mrz : null), numero = n?.numero || fr?.numero;
+  const fecha = n || ir.nacimiento || iF.nacimiento, zona = codigo ? null : mrz?.nombres ? mrz : nombresMRZ(reverso);
+  // El frente trae tildes y eñes; la MRZ no, pero se lee mejor. Se usa el frente solo si dice lo mismo.
+  const igual = fr && zona && ['nombres', 'apellidos'].every(k => plano(fr[k]) === plano(zona[k])), quien = codigo || (igual || !zona ? fr : zona), numero = n?.numero || fr?.numero;
   if (!fecha || !quien || !numero) return { datos: null, repetir: n ? [0] : fr ? [1] : [0, 1] };
   return { datos: { numero, nombres: propio(quien.nombres), apellidos: propio(quien.apellidos), dia: fecha.dia, mes: fecha.mes, anio: fecha.anio, lugar: ir.lugar || iF.lugar || '' }, fuente: codigo ? 'código de barras' : mrz ? 'MRZ' : 'texto', repetir: [] };
 }
-// Sin datos ficticios no hay respuesta correcta previa. Se usa el código de barras y, si no hay, lo que coincide en dos de las tres tareas.
-const CLAVES_DOC = { numero: ['numero'], nombres: ['nombres'], apellidos: ['apellidos'], fecha: ['dia', 'mes', 'anio'], lugar: ['lugar'] };
-const texto = (d, c) => c === 'numero' ? cifras(d.numero || '') : c === 'fecha' ? CLAVES_DOC.fecha.map(k => +d[k]).join('/') : c === 'lugar' ? municipio(d.lugar) || d.lugar || '' : (d[c] || '').trim().replace(/\s+/g, ' ');
-const base = (t, n = true) => { const x = t.toLowerCase().normalize('NFD').replace(/(?!\u0303)\p{M}/gu, '').normalize('NFC'); return n ? x.replace(/ñ/g, 'n') : x; };
-export function referencia(versiones) {
-  const oro = versiones.find(v => v.fuente === 'código de barras')?.leidos, r = {};
-  for (const c of CAMPOS_DOC) {
-    if (oro && c !== 'lugar') { CLAVES_DOC[c].forEach(k => { r[k] = oro[k]; }); continue; }
-    const t = versiones.map(v => base(texto(v.final, c))), i = t.findIndex((x, j) => x && t.indexOf(x) !== t.lastIndexOf(x) && j === t.indexOf(x));
-    if (i < 0) return null; // no hay dos versiones iguales: no se puede saber cuál está bien
-    CLAVES_DOC[c].forEach(k => { r[k] = versiones[i].final[k]; });
-  }
-  return r;
+// ---------- Calidad del dato, sin conocer la respuesta de antemano ----------
+export const CAMPOS_DOC = ['numero', 'nombres', 'apellidos', 'fecha', 'lugar'];
+const CONTACTO = ['celular', 'correo', 'direccion'];
+// Deja cada dato en una forma comparable entre formularios distintos.
+export function valor(d, c) {
+  const t = k => (d[k] || '').trim().replace(/\s+/g, ' ');
+  if (c === 'numero') return cifras(t(c));
+  if (c === 'fecha') return ['dia', 'mes', 'anio'].map(k => +d[k] || '').join('/');
+  if (c === 'lugar') return municipio(t(c)) || t(c);
+  if (c === 'celular') return celular(t(c));
+  if (c === 'direccion') { const x = d.abierta ? interpretarDireccion(d.direccion) : d; return plano(x.via && x.via !== RURAL ? [x.via, x.via1, x.via2, x.placa].join(' ') : d.abierta ? t(c) : t('otra')); }
+  return t(c);
 }
-// Compara con la referencia. Las tildes no cuentan (la cédula no las trae en el código); la eñe sí.
-export function errorPropio(c, d, ref) {
-  const b = texto(ref, c), n = !/ñ/i.test(b), x = base(texto(d, c), n), y = base(b, n);
+// Las tildes no cuentan: el código de la cédula no las trae. La eñe sí, si la referencia la tiene.
+const comparable = (t, sinEnie = true) => { const x = t.toLowerCase().normalize('NFD').replace(/(?!\u0303)\p{M}/gu, '').normalize('NFC'); return sinEnie ? x.replace(/ñ/g, 'n') : x; };
+// La referencia es el código de barras de la cédula. Para lo demás, el valor en que coinciden todas las tareas o el que la persona confirma al final.
+// No se decide por mayoría: si el lector se equivoca igual en todos los escaneos, la mayoría estaría mal.
+export function referencias(versiones, confirmadas = {}) {
+  const ref = {}, dudas = [], oro = versiones.find(v => v.fuente === 'código de barras')?.leidos;
+  for (const c of [...CAMPOS_DOC, ...CONTACTO]) {
+    if (oro && CAMPOS_DOC.includes(c) && c !== 'lugar') { ref[c] = valor(oro, c); continue; }
+    const g = new Map(); versiones.map(v => valor(v.final, c)).filter(x => x && x !== '//').forEach(x => { const k = comparable(x, false); if (!g.has(k) || /[áéíóúü]/i.test(x)) g.set(k, x); });
+    const l = [...g.values()]; if (l.length === 1) ref[c] = l[0]; else if (l.length) { if (confirmadas[c]) ref[c] = confirmadas[c]; else dudas.push({ c, opciones: l }); }
+  }
+  return { ref, dudas };
+}
+// Tipo de error, null si está bien, undefined si no hay con qué comparar.
+export function error(c, d, ref) {
+  if (ref[c] === undefined) return undefined;
+  const n = !/ñ/i.test(ref[c]), x = comparable(valor(d, c), n), y = comparable(ref[c], n);
   return x === y ? null : x.replace(/ñ/g, 'n') === y.replace(/ñ/g, 'n') ? 'tilde, diéresis o eñe' : clasificar(x, y);
 }
 
@@ -229,18 +240,8 @@ export function clasificar(escrito, correcto) {
   if (distancia(x, y) > 1) return 'dato distinto';
   return x.length < y.length ? 'falta un carácter' : x.length > y.length ? 'sobra un carácter' : 'un carácter cambiado';
 }
-export const CAMPOS_DOC = ['numero', 'nombres', 'apellidos', 'fecha', 'lugar'];
-// Compara lo enviado con la ficha. Devuelve { campo: tipo de error }, nunca los valores.
-export function datosDistintos(todo, p, soloDoc = false) {
-  const d = todo.abierta ? interpretarDireccion(todo.direccion) : todo, f = x => ['dia', 'mes', 'anio'].map(k => +x[k]).join('/');
-  const dir = x => ['via', 'via1', 'via2', 'placa'].map(k => x[k] || '').join(' ');
-  const r = { numero: clasificar(cifras(todo.numero || ''), p.numero), nombres: clasificar(todo.nombres, p.nombres), apellidos: clasificar(todo.apellidos, p.apellidos), fecha: clasificar(f(todo), f(p)), lugar: clasificar(municipio(todo.lugar || ''), p.lugar) };
-  if (!soloDoc) Object.assign(r, { celular: clasificar(celular(todo.celular || ''), p.celular), correo: clasificar(todo.correo, p.correo), direccion: clasificar(dir(d), dir(p)), pasaporte: todo.pasaporte === p.pasaporte ? null : 'opción distinta', medio: todo.medio === 'PSE' ? null : 'opción distinta' });
-  return Object.fromEntries(Object.entries(r).filter(([, t]) => t));
-}
-
 export const CAMPOS = ['numero', 'nombres', 'apellidos', 'fecha', 'lugar', 'celular', 'correo', 'correo2', 'direccion'];
-export const COLUMNAS = ['sesion', 'participante', 'inicio', 'propuesta', 'posicion', 'persona', 'modalidad', 'metodo', 'dispositivo', 'completo', 's_total', 's_escaneo', 's_lectura', 's_tarjeta', 's_neto', 's_tecleo', 'teclas', 'borrados', 'avisos', 'intentos_fallidos', 'sugerencias', 'sugerencias_usadas', 'saltos', 'regresos', 'correo2_pegado', 'via_abreviada', 'lector', 'via_lectura', 'fallos_lectura', 'tras_falla', 'camara_fallo', 'datos_malos', 'cuales_malos', 'correo_bien', 'direccion_bien', 'error_lectura_corregido', 'facilidad', ...CAMPOS.flatMap(c => ['s_' + c, 'borrados_' + c, 'avisos_' + c]), 'errores'];
+export const COLUMNAS = ['sesion', 'participante', 'inicio', 'propuesta', 'posicion', 'modalidad', 'metodo', 'dispositivo', 'completo', 's_neto', 's_documento', 's_escaneo', 's_lectura', 's_tecleo', 'teclas', 'borrados', 'avisos', 'intentos_fallidos', 'sugerencias', 'sugerencias_usadas', 'saltos', 'regresos', 'correo2_pegado', 'via_abreviada', 'via_lectura', 'fallos_lectura', 'tras_falla', 'camara_fallo', 'datos_malos', 'doc_malos', 'cuales_malos', 'correo_bien', 'direccion_bien', 'error_lectura_corregido', 'facilidad', ...CAMPOS.flatMap(c => ['s_' + c, 'borrados_' + c, 'avisos_' + c]), 'errores'];
 export const aCSV = filas => '﻿' + [COLUMNAS, ...filas.map(f => COLUMNAS.map(c => f[c] ?? ''))].map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(';')).join('\r\n');
 export const mediana = a => { if (!a.length) return null; const s = a.map(Number).sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 // `errores` guarda "campo~tipo~etapa~segundos" separados por |. Etapa: aviso (lo vio) o quedó (se envió mal).
@@ -250,11 +251,15 @@ export function frecuencias(filas) {
   for (const e of eventos(filas)) { const k = [e.campo, e.tipo, e.etapa].join('~'); if (!g.has(k)) g.set(k, { campo: e.campo, tipo: e.tipo, etapa: e.etapa, veces: 0, s: [] }); const x = g.get(k); x.veces++; if (e.s !== '') x.s.push(+e.s); }
   return [...g.values()].map(x => ({ ...x, s: mediana(x.s) })).sort((a, b) => b.veces - a.veces);
 }
-// Tasa de fallas de lectura a partir de la cual escanear deja de ahorrar tiempo frente a escribir.
-export function equilibrio(filas) {
-  const t = k => mediana(filas.filter(f => f.propuesta === k && f.completo === 'sí').map(f => f.s_neto)), [e, x, m] = ['E', 'F', 'M'].map(t);
-  if ([e, x, m].includes(null)) return null;
-  return { e, f: x, m, n: new Set(filas.filter(f => f.propuesta === 'M' && f.completo === 'sí').map(f => f.sesion)).size, tasa: e >= m ? 0 : x <= m ? 100 : Math.round(100 * (m - e) / (x - e)) };
+// Incluye a quien intentó escanear y terminó escribiendo: también es un escaneo que falló.
+const intento = f => !!PROPUESTAS[f.propuesta] && f.fallos_lectura !== '', fallo = f => +f.fallos_lectura > 0 || !f.via_lectura;
+const escaneadas = filas => filas.filter(f => intento(f) && f.completo === 'sí');
+// Compara escanear (a la primera y con fallas) con escribir. `tasa`: fallas de cada 100 a partir de las cuales escanear deja de ahorrar tiempo.
+export function escaneo(filas) {
+  const l = escaneadas(filas), t = x => mediana(x.map(f => f.s_documento)), mal = l.filter(fallo), M = filas.filter(f => f.propuesta === 'M' && f.completo === 'sí');
+  const bien = t(l.filter(f => !fallo(f))), con = t(mal), mano = t(M);
+  const tasa = [bien, con, mano].includes(null) ? null : bien >= mano ? 0 : con <= mano ? 100 : Math.round(100 * (mano - bien) / (con - bien));
+  return { bien, con, mano, todas: t(l), tasa, n: l.length, fallaron: l.length ? 100 * mal.length / l.length : null, personas: new Set(M.map(f => f.sesion)).size, codigo: l.length ? 100 * l.filter(f => f.via_lectura === 'código de barras').length / l.length : null };
 }
 export function resumen(filas, claves = Object.keys(PROPUESTAS)) {
   return claves.map(p => {
@@ -273,7 +278,7 @@ export function azar(a, b) {
 }
 const de = (rasgo, v) => f => PROPUESTAS[f.propuesta]?.[rasgo] === v, alguno = f => +f.datos_malos > 0;
 export const DECISIONES = [
-  { id: 'documento', titulo: 'Documento', a: ['Escanear', f => f.propuesta === 'E'], b: ['Escribir a mano', f => f.propuesta === 'M'], tiempo: f => +f.s_neto, malo: alguno },
+  { id: 'documento', titulo: 'Documento', a: ['Escanear', f => intento(f)], b: ['Escribir a mano', f => f.propuesta === 'M'], tiempo: f => +f.s_documento, malo: f => +f.doc_malos > 0 },
   { id: 'pasos', titulo: 'Formulario', a: ['Una página', de('pasos', false)], b: ['Tres pasos', de('pasos', true)], tiempo: f => +f.s_neto, malo: alguno },
   { id: 'correo', titulo: 'Correo', a: ['Una vez', de('doble', false)], b: ['Dos veces', de('doble', true)], tiempo: f => +f.s_correo + +f.s_correo2, malo: f => f.correo_bien === 'no' },
   { id: 'direccion', titulo: 'Dirección', a: ['Campo abierto', de('abierta', true)], b: ['Casillas', de('abierta', false)], tiempo: f => +f.s_direccion, malo: f => f.direccion_bien === 'no' },
