@@ -6,3 +6,13 @@ CREATE TABLE IF NOT EXISTS tareas (
   recibido TEXT NOT NULL,
   PRIMARY KEY (sesion, posicion)
 );
+CREATE TABLE IF NOT EXISTS usuarios (
+  usuario TEXT PRIMARY KEY,
+  sal TEXT NOT NULL,
+  huella TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS accesos (
+  token TEXT PRIMARY KEY,
+  usuario TEXT NOT NULL,
+  vence INTEGER NOT NULL
+);

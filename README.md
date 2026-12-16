@@ -24,10 +24,12 @@ Cada persona ve cada opción dos veces. Por eso bastan cuatro versiones para tom
 
 ## El escáner
 
-Ocupa toda la pantalla. Avisa si hay poca luz, reflejo, movimiento o desenfoque, y toma las fotos solo. También tiene botón para tomarla a mano y linterna, si el celular lo permite.
+Ocupa toda la pantalla y **toma las fotos solo**. Dibuja una silueta de la cédula para saber cómo ubicarla: la foto en el frente; la huella y el código de barras, o las líneas de letras, en el reverso. Avisa si hay poca luz, reflejo, movimiento o desenfoque. El botón «Tomar foto» solo aparece si pasan 12 segundos sin lograrlo.
 
 - **Cédula amarilla:** lee el código de barras del reverso (número, nombres, apellidos y nacimiento) y el lugar de expedición impreso.
 - **Cédula digital:** lee la zona MRZ del reverso y el texto del frente.
+
+**Lugar de expedición.** Nunca se copia como se leyó. Se busca un municipio del país dentro del texto: «me paso SOPO exp» queda como «Sopó, Cundinamarca». Si hay varios con el mismo nombre, la persona elige. Si no se reconoce ninguno, el campo queda vacío.
 
 El lector es de uso libre (ZXing y Tesseract). **No es el de la entidad.**
 
@@ -45,23 +47,32 @@ El tablero calcula cuántas lecturas de cada 100 pueden fallar antes de que esca
 
 ## Resultados en vivo
 
-`panel.html` se actualiza cada 4 segundos y pide una clave. Muestra el flujo recomendado, los gráficos, los errores más frecuentes y en qué campo se va el tiempo. Se puede guardar en PDF.
+`panel.html` pide usuario y contraseña. Hay 3 usuarios; sus claves están en `ACCESOS-TABLERO.txt`, que no se publica. La sesión vence a las 12 horas o al cerrar la pestaña.
+
+Mide de las dos formas:
+
+- **Por bloque** (documento, correo, dirección y páginas): qué opción gana en cada parte.
+- **Por propuesta completa**: cuánto tarda todo, en qué bloque se va el tiempo y qué tan fácil fue.
+
+Con los ganadores de cada bloque dice si la mejor combinación ya es una de las cuatro propuestas o es una mezcla sin probar. «Generar reporte» abre el reporte completo para guardarlo en PDF.
 
 Recomienda una opción con esta regla:
 
 1. **Calidad.** Gana la que tenga menos envíos con datos malos, si la diferencia es de 10 puntos o más.
 2. **Tiempo.** Si no, gana la más rápida para más personas.
-3. **Facilidad.** Si empatan, gana la mejor calificada.
+3. **Preferencia.** Si empatan, gana la que más personas prefieren.
 
 Pide 12 personas por decisión. «Diferencia clara» significa que sería raro verla por casualidad (menos de 5 %).
 
 ## Cómo hacer la prueba
 
-**Ensayo.** Pruebe primero con el tipo de sesión «Ensayo». Esos datos no cuentan.
+**Ensayo.** Pruebe primero con «Hacer un ensayo». Esos datos no cuentan.
 
-**Presencial.** Asigne un número a cada persona. Use 16 personas, u otro múltiplo de 8, para equilibrar el orden. El tablero pide 12 como mínimo. Incluya celulares de gama baja y personas mayores.
+**Presencial.** Abra la página y toque «Iniciar prueba». Nadie escribe nombre ni número: cada sesión recibe un código al azar y el servidor asigna el orden de tareas menos usado. Use 16 personas, u otro múltiplo de 8. El tablero pide 12 como mínimo. Incluya celulares de gama baja y personas mayores.
 
-**A distancia.** Envíe el enlace con `?p=` y un número distinto para cada persona. Hace la prueba completa con su cédula y su celular.
+**A distancia.** Envíe a todos el mismo enlace, terminado en `?remoto`. Está en el tablero, con un botón para copiarlo.
+
+Al final, cada persona dice qué prefirió en cada bloque y puede dejar un comentario.
 
 Si se va la conexión, los datos esperan en el equipo y se envían al volver. No cierre la página hasta leer «Resultados guardados».
 
@@ -69,10 +80,11 @@ No mezcle conclusiones: use los filtros de modalidad y equipo del tablero.
 
 ## Qué se guarda
 
-Nunca se guarda lo que la persona escribe, ni fotos. Solo, si el tipo de vía venía abreviado, cuál abreviatura usó.
+Nunca se guardan las fotos, los datos del formulario, el nombre ni la dirección IP. De lo escrito solo queda la abreviatura del tipo de vía, si la usó, y el comentario final.
 
 | Columna | Significado |
 |---|---|
+| `participante`, `orden` | Código al azar de la sesión y orden de tareas asignado, de 1 a 8 |
 | `s_neto` | Segundos de toda la tarea |
 | `s_documento` | Segundos hasta tener los datos de la cédula: abrir la cámara, leer, repetir si falla y corregir. No incluye el tiempo de solo mirar lo leído |
 | `s_<campo>`, `borrados_<campo>`, `avisos_<campo>` | Segundos, borrados y avisos de error en cada campo |
@@ -82,6 +94,8 @@ Nunca se guarda lo que la persona escribe, ni fotos. Solo, si el tipo de vía ve
 | `via_lectura` | Cómo se leyó: código de barras, MRZ o texto |
 | `fallos_lectura`, `tras_falla` | Lecturas que fallaron solas y qué hizo la persona |
 | `camara_fallo` | Si la cámara no abrió |
+| `captura` | Si las fotos se tomaron solas o con el botón |
+| `prefiere_<bloque>`, `comentario` | Respuestas de la última pantalla |
 | `datos_malos`, `cuales_malos` | Datos enviados que no coinciden con la referencia |
 | `error_lectura_corregido` | Si la persona corrigió los datos que el lector leyó mal |
 | `errores` | Cada error: campo, tipo, si fue aviso o se envió así, y segundos para corregir |
@@ -90,7 +104,7 @@ Nunca se guarda lo que la persona escribe, ni fotos. Solo, si el tipo de vía ve
 
 ## Límites
 
-- El lector se probó con muestras sintéticas. Falta confirmar con cédulas reales; haga primero varios ensayos.
+- El código de barras ya leyó una cédula amarilla real. Falta confirmar la captura automática en varios celulares y la cédula digital.
 - Si alguien escribe mal un dato igual en todas las tareas, la prueba no puede detectarlo.
 - Solo cédula de ciudadanía. No lee cédula de extranjería ni PDF.
 
@@ -98,6 +112,6 @@ Nunca se guarda lo que la persona escribe, ni fotos. Solo, si el tipo de vía ve
 
 `node --test logica.test.js` prueba la lógica. Para verlo: `python -m http.server 8787 --bind 127.0.0.1`. Con `?ver=A` (B, C o D) se abre una propuesta sin medir.
 
-La carpeta `servidor` recibe los datos: un Worker de Cloudflare con base de datos D1 (`esquema.sql`). Solo acepta columnas conocidas y envíos desde esta página. La clave del tablero está en `servidor/.clave.json`, que no se publica. Para publicarlo: `npx cf deploy --secrets-file .clave.json`.
+La carpeta `servidor` recibe los datos: un Worker de Cloudflare con base de datos D1 (`esquema.sql`). Solo acepta columnas conocidas y envíos desde esta página. Para publicarlo: `npx cf deploy`. `node usuarios.mjs` crea claves nuevas para los 3 usuarios y deja en `usuarios.sql` lo que se carga en la base.
 
 La carpeta `lib` contiene ZXing (MIT) y Tesseract (Apache 2.0). Los municipios vienen de la DIVIPOLA del DANE.

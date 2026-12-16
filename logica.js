@@ -10,6 +10,9 @@ export const PROPUESTAS = {
 };
 export const TAREAS = { M: { nombre: 'Escribir a mano', doc: true } };
 // Cuadrado latino balanceado: cada propuesta pasa por cada posición y sigue a cada otra una vez.
+// Nadie escribe nombre ni número: cada sesión recibe un código al azar, sin letras que se confundan.
+export const CODIGO = /^[A-Z0-9]{4,8}$/;
+export const codigoNuevo = () => [...crypto.getRandomValues(new Uint8Array(6))].map(x => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[x % 31]).join('');
 const ORDENES = ['ABDC', 'BCAD', 'CDBA', 'DACB'];
 export const orden = n => [...ORDENES[(((n - 1) % 4) + 4) % 4]];
 // Escribir a mano va de primera para la mitad de las personas y de última para la otra mitad.
@@ -24,6 +27,22 @@ export function municipio(v) {
   const t = plano(v || '').replace(/[.,()]/g, ' ').replace(/\bd ?c\b/, 'd c').replace(/\s+/g, ' ').trim(); if (!t) return undefined;
   const uno = l => l.length === 1 ? l[0][2] : undefined;
   return (NOMBRES_MUN.find(x => x[1].replace(/\s+/g, ' ') === t) || [])[2] || uno(NOMBRES_MUN.filter(x => x[0] === t)) || (NOMBRES_MUN.some(x => x[0] === t) ? undefined : uno(NOMBRES_MUN.filter(x => x[0].endsWith(' de ' + t) || x[0].startsWith(t + ' de '))));
+}
+// Municipios que se llaman así (Florencia hay dos) o, si ninguno, el único que se escribe casi igual.
+export function parecidos(v) {
+  const t = plano(v || '').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim(), iguales = NOMBRES_MUN.filter(x => x[0] === t).map(x => x[2]), uno = municipio(t);
+  if (iguales.length || uno) return uno ? [uno] : iguales;
+  const tope = t.length < 5 ? 0 : t.length < 8 ? 1 : t.length < 13 ? 2 : 3; if (!tope) return [];
+  const d = NOMBRES_MUN.map(x => [distancia(x[0], t), x]).filter(x => x[0] <= tope), min = Math.min(...d.map(x => x[0])), c = d.filter(x => x[0] === min).map(x => x[1]);
+  return new Set(c.map(x => x[0])).size === 1 ? c.map(x => x[2]) : [];
+}
+const RUIDO = /^(fecha|lugar|expedicion|exped|exp|nacimiento|estatura|sexo|registrador|registraduria|nacional|indice|derecho|cedula|colombia|republica)$/;
+// Busca un municipio dentro de un texto leído con ruido: «me paso SOPO exp» → Sopó. Prueba primero los grupos de palabras más largos.
+export function buscarMunicipio(texto) {
+  const w = plano(texto || '').split(/[^a-z0-9]+/).map(x => /[a-z]/.test(x) ? x.replace(/0/g, 'o').replace(/1/g, 'i').replace(/5/g, 's').replace(/8/g, 'b') : '').filter(x => x && !RUIDO.test(x));
+  for (const prueba of [g => { const u = municipio(g); return u ? [u] : NOMBRES_MUN.filter(x => x[0] === g).map(x => x[2]); }, parecidos])
+    for (let n = Math.min(6, w.length); n; n--) for (let i = 0; i + n <= w.length; i++) { const g = w.slice(i, i + n).join(' '); if (g.length > 3 || n > 1 || w.length === 1) { const c = prueba(g); if (c.length) return c; } }
+  return [];
 }
 export const cifras = v => v.replace(/\D/g, '');
 export const celular = v => { const d = cifras(v); return d.length > 10 && d.startsWith('57') ? d.slice(2) : d; };
@@ -103,7 +122,12 @@ export function validar(campo, v, todo = {}, hoy = new Date()) {
       if (f > hoy) return falla('año futuro', `Ese año no ha llegado. ¿Quiso decir ${A - 100}?`, { sugerencia: `Usar ${A - 100}`, poner: { anio: String(A - 100) } });
       return A < 1900 ? falla('año muy antiguo', 'Revise el año.') : null;
     }
-    case 'lugar': return municipio(t) ? null : t ? falla('municipio no reconocido', 'Elija el municipio de la lista.') : falla('vacío', 'Escriba el municipio de expedición.');
+    case 'lugar': {
+      if (municipio(t)) return null;
+      if (!t) return falla('vacío', 'Escriba el municipio de expedición.');
+      const l = parecidos(t), poner = l.length < 7 ? l.map(m => [m, { lugar: m }]) : [];
+      return l.length > 1 ? falla('varios municipios con ese nombre', '¿Cuál es el suyo?', poner.length && { opciones: poner }) : l.length ? falla('municipio mal escrito', '¿Quiso decir este?', { opciones: poner }) : falla('municipio no reconocido', 'Elija el municipio de la lista.');
+    }
     case 'celular': {
       const d = celular(t);
       if (!d) return falla('vacío', 'Escriba el celular.');
@@ -180,13 +204,21 @@ export function leerFrente(texto) {
 }
 const FECHA = /(\d{1,2})\s*[-\/. ]\s*([A-Z]{3})\s*[-\/. ]\s*(\d{4})/g;
 // Fechas y lugar de expedición impresos: «12-ABR-2008 FLORENCIA» o «12 ABR 2021, FLORENCIA».
+// El lugar nunca se copia como se leyó: solo se entrega si corresponde a un municipio del país.
 export function leerImpreso(texto) {
-  const t = texto.toUpperCase().normalize('NFC'), r = {}, f = [...t.matchAll(FECHA)].map(m => ({ i: m.index, fin: m.index + m[0].length, fecha: fechaValida(+m[3], ABREV.indexOf(m[2].toLowerCase()) + 1, +m[1]) })).filter(x => x.fecha);
+  const t = texto.toUpperCase().normalize('NFC'), r = {}, f = [...t.matchAll(FECHA)].map(m => ({ fin: m.index + m[0].length, fecha: fechaValida(+m[3], ABREV.indexOf(m[2].toLowerCase()) + 1, +m[1]) })).filter(x => x.fecha);
   if (f[0]) r.nacimiento = f[0].fecha;
-  for (const x of f.slice(1)) { const n = (t.slice(x.fin).match(/^[\s,.;:-]*([\p{L}][\p{L} .]{2,40})/u) || [])[1]?.split('\n')[0].trim(); if (n && !/^(FECHA|LUGAR|REGISTRADOR|EXPIRA)/.test(n)) { r.lugar = municipio(n) || parecido(n) || propio(n); break; } }
+  const l = renglones(t), digital = /NUIP/.test(t), rotulo = x => plano(x).split(/[^a-z]+/).some(w => w.length > 6 && distancia(w, 'expedicion') <= 2);
+  const zonas = f.slice(1).map(x => t.slice(x.fin).split('\n')[0]);
+  l.forEach((x, i) => { if (rotulo(x)) zonas.push(...(digital ? [l[i + 1], x] : [x, l[i - 1]])); }); // en la amarilla el rótulo va debajo del dato; en la digital, encima
+  for (const z of zonas) {
+    const c = buscarMunicipio(z); if (!c.length) continue;
+    // Varios con el mismo nombre: sirve el departamento del lugar de nacimiento, si es el mismo municipio. Si no, elige la persona.
+    const nombre = c[0].split(',')[0], todo = plano(t).replace(/[^a-z]+/g, ' '), justo = c.length > 1 ? c.filter(m => todo.includes(plano(m).replace(/[^a-z]+/g, ' '))) : c;
+    r.lugar = justo.length === 1 ? justo[0] : nombre; break;
+  }
   return r;
 }
-function parecido(n) { const t = plano(n).replace(/[^a-z ]/g, '').trim(), c = NOMBRES_MUN.filter(x => distancia(x[0], t) <= (t.length > 7 ? 2 : 1)); return c.length === 1 ? c[0][2] : undefined; }
 // Une todo lo leído. `repetir` dice qué cara falta (0 frente, 1 reverso).
 export function unirLectura(codigo, frente, reverso) {
   const mrz = codigo ? null : leerMRZ(reverso), fr = leerFrente(frente), ir = leerImpreso(reverso), iF = leerImpreso(frente), n = codigo || mrz;
@@ -241,7 +273,7 @@ export function clasificar(escrito, correcto) {
   return x.length < y.length ? 'falta un carácter' : x.length > y.length ? 'sobra un carácter' : 'un carácter cambiado';
 }
 export const CAMPOS = ['numero', 'nombres', 'apellidos', 'fecha', 'lugar', 'celular', 'correo', 'correo2', 'direccion'];
-export const COLUMNAS = ['sesion', 'participante', 'inicio', 'propuesta', 'posicion', 'modalidad', 'metodo', 'dispositivo', 'completo', 's_neto', 's_documento', 's_escaneo', 's_lectura', 's_tecleo', 'teclas', 'borrados', 'avisos', 'intentos_fallidos', 'sugerencias', 'sugerencias_usadas', 'saltos', 'regresos', 'correo2_pegado', 'via_abreviada', 'via_lectura', 'fallos_lectura', 'tras_falla', 'camara_fallo', 'datos_malos', 'doc_malos', 'cuales_malos', 'correo_bien', 'direccion_bien', 'error_lectura_corregido', 'facilidad', ...CAMPOS.flatMap(c => ['s_' + c, 'borrados_' + c, 'avisos_' + c]), 'errores'];
+export const COLUMNAS = ['sesion', 'participante', 'orden', 'inicio', 'propuesta', 'posicion', 'modalidad', 'metodo', 'dispositivo', 'completo', 's_neto', 's_documento', 's_escaneo', 's_lectura', 's_tecleo', 'teclas', 'borrados', 'avisos', 'intentos_fallidos', 'sugerencias', 'sugerencias_usadas', 'saltos', 'regresos', 'correo2_pegado', 'via_abreviada', 'via_lectura', 'fallos_lectura', 'tras_falla', 'camara_fallo', 'captura', 'datos_malos', 'doc_malos', 'cuales_malos', 'correo_bien', 'direccion_bien', 'error_lectura_corregido', 'facilidad', ...['documento', 'pasos', 'correo', 'direccion'].map(x => 'prefiere_' + x), 'comentario', ...CAMPOS.flatMap(c => ['s_' + c, 'borrados_' + c, 'avisos_' + c]), 'errores'];
 export const aCSV = filas => '﻿' + [COLUMNAS, ...filas.map(f => COLUMNAS.map(c => f[c] ?? ''))].map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(';')).join('\r\n');
 export const mediana = a => { if (!a.length) return null; const s = a.map(Number).sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 // `errores` guarda "campo~tipo~etapa~segundos" separados por |. Etapa: aviso (lo vio) o quedó (se envió mal).
@@ -259,7 +291,7 @@ export function escaneo(filas) {
   const l = escaneadas(filas), t = x => mediana(x.map(f => f.s_documento)), mal = l.filter(fallo), M = filas.filter(f => f.propuesta === 'M' && f.completo === 'sí');
   const bien = t(l.filter(f => !fallo(f))), con = t(mal), mano = t(M);
   const tasa = [bien, con, mano].includes(null) ? null : bien >= mano ? 0 : con <= mano ? 100 : Math.round(100 * (mano - bien) / (con - bien));
-  return { bien, con, mano, todas: t(l), tasa, n: l.length, fallaron: l.length ? 100 * mal.length / l.length : null, personas: new Set(M.map(f => f.sesion)).size, codigo: l.length ? 100 * l.filter(f => f.via_lectura === 'código de barras').length / l.length : null };
+  return { bien, con, mano, todas: t(l), tasa, n: l.length, fallaron: l.length ? 100 * mal.length / l.length : null, personas: new Set(M.map(f => f.sesion)).size, sola: (c => c.length ? 100 * c.filter(f => f.captura === 'automática').length / c.length : null)(l.filter(f => f.captura)), codigo: l.length ? 100 * l.filter(f => f.via_lectura === 'código de barras').length / l.length : null };
 }
 export function resumen(filas, claves = Object.keys(PROPUESTAS)) {
   return claves.map(p => {
@@ -267,6 +299,21 @@ export function resumen(filas, claves = Object.keys(PROPUESTAS)) {
     const leidos = ok.filter(f => f.error_lectura_corregido !== '');
     return { propuesta: p, n: t.length, completas: t.length ? Math.round(100 * ok.length / t.length) : null, tiempo: mediana(ok.map(f => f.s_neto)), menos2: pct(f => +f.s_neto < 120), tecleo: mediana(ok.map(f => f.s_tecleo)), avisos: prom('avisos'), borrados: prom('borrados'), correo: pct(f => f.correo_bien === 'sí'), direccion: pct(f => f.direccion_bien === 'sí'), perfectos: (l => l.length ? Math.round(100 * l.filter(f => +f.datos_malos === 0).length / l.length) : null)(ok.filter(f => f.datos_malos !== '')), lectura: leidos.length ? Math.round(100 * leidos.filter(f => f.error_lectura_corregido === 'sí').length / leidos.length) : null, facilidad: mediana(ok.filter(f => f.facilidad !== '').map(f => f.facilidad)) };
   });
+}
+
+// ---------- Bloques: cuánto pesa cada parte dentro de cada propuesta ----------
+export const BLOQUES = [['documento', 'Documento', f => +f.s_documento], ['celular', 'Celular', f => +f.s_celular], ['correo', 'Correo', f => +f.s_correo + +f.s_correo2], ['direccion', 'Dirección', f => +f.s_direccion]];
+const promedio = l => l.length ? l.reduce((x, y) => x + y, 0) / l.length : null;
+// Promedios, para que las partes sumen. `resto`: elegir pasaporte, pasar de paso, revisar y pagar.
+export const bloques = filas => Object.keys(PROPUESTAS).map(p => {
+  const l = filas.filter(f => f.propuesta === p && f.completo === 'sí'), b = BLOQUES.map(([, , s]) => promedio(l.map(s))), total = promedio(l.map(f => +f.s_neto));
+  return { propuesta: p, n: l.length, total, partes: l.length ? [...b, Math.max(0, total - b.reduce((x, y) => x + y, 0))] : [] };
+});
+// Tiempo según si fue el primero, segundo, tercer o cuarto formulario: muestra cuánto influye la práctica.
+export function practica(filas) {
+  const g = [[], [], [], []], s = new Map(); filas.filter(f => PROPUESTAS[f.propuesta]).forEach(f => s.set(f.sesion, [...(s.get(f.sesion) || []), f]));
+  for (const l of s.values()) l.sort((a, b) => a.posicion - b.posicion).forEach((f, i) => { if (f.completo === 'sí') g[i]?.push(f.s_neto); });
+  return g.map(mediana);
 }
 
 // ---------- Decisiones ----------
@@ -277,28 +324,35 @@ export function azar(a, b) {
   return Math.min(1, 2 * t / 2 ** n);
 }
 const de = (rasgo, v) => f => PROPUESTAS[f.propuesta]?.[rasgo] === v, alguno = f => +f.datos_malos > 0;
+const avisos = (...c) => f => c.some(x => +f['avisos_' + x] > 0);
+// `malo`: se envió con error. `aviso`: el formulario tuvo que corregir a la persona.
 export const DECISIONES = [
-  { id: 'documento', titulo: 'Documento', a: ['Escanear', f => intento(f)], b: ['Escribir a mano', f => f.propuesta === 'M'], tiempo: f => +f.s_documento, malo: f => +f.doc_malos > 0 },
-  { id: 'pasos', titulo: 'Formulario', a: ['Una página', de('pasos', false)], b: ['Tres pasos', de('pasos', true)], tiempo: f => +f.s_neto, malo: alguno },
-  { id: 'correo', titulo: 'Correo', a: ['Una vez', de('doble', false)], b: ['Dos veces', de('doble', true)], tiempo: f => +f.s_correo + +f.s_correo2, malo: f => f.correo_bien === 'no' },
-  { id: 'direccion', titulo: 'Dirección', a: ['Campo abierto', de('abierta', true)], b: ['Casillas', de('abierta', false)], tiempo: f => +f.s_direccion, malo: f => f.direccion_bien === 'no' },
+  { id: 'documento', titulo: 'Documento', a: ['Escanear', f => intento(f)], b: ['Escribir a mano', f => f.propuesta === 'M'], tiempo: f => +f.s_documento, malo: f => +f.doc_malos > 0, aviso: f => +f.fallos_lectura > 0 || avisos(...CAMPOS_DOC)(f) },
+  { id: 'correo', titulo: 'Correo', a: ['Una vez', de('doble', false)], b: ['Dos veces', de('doble', true)], tiempo: f => +f.s_correo + +f.s_correo2, malo: f => f.correo_bien === 'no', aviso: avisos('correo', 'correo2') },
+  { id: 'direccion', titulo: 'Dirección', a: ['Campo abierto', de('abierta', true)], b: ['Casillas', de('abierta', false)], tiempo: f => +f.s_direccion, malo: f => f.direccion_bien === 'no', aviso: avisos('direccion') },
+  { id: 'pasos', titulo: 'Páginas', a: ['Una página', de('pasos', false)], b: ['Tres pasos', de('pasos', true)], tiempo: f => +f.s_neto, malo: alguno, aviso: f => +f.intentos_fallidos > 0 },
 ];
 export const META = 12; // personas mínimas antes de decidir
-// Primero calidad (10 puntos o más de diferencia), luego tiempo en la mayoría de las personas, luego facilidad.
+// Primero calidad (10 puntos o más de diferencia), luego tiempo en la mayoría de las personas, luego lo que prefieren.
 export function decidir(filas) {
-  const ok = filas.filter(f => f.completo === 'sí'), prom = l => l.reduce((x, y) => x + y, 0) / l.length;
+  const ok = filas.filter(f => f.completo === 'sí'), prom = promedio;
   return DECISIONES.map(d => {
-    const lado = ([nombre, es]) => { const l = ok.filter(es), con = l.filter(f => f.datos_malos !== ''), facil = l.filter(f => f.facilidad !== '').map(f => +f.facilidad); return { nombre, l, n: l.length, tiempo: mediana(l.map(d.tiempo)), malos: con.length ? Math.round(100 * con.filter(d.malo).length / con.length) : null, facilidad: facil.length ? prom(facil) : null }; };
+    const voto = new Map(filas.filter(f => f['prefiere_' + d.id]).map(f => [f.sesion, f['prefiere_' + d.id]])), votos = n => [...voto.values()].filter(x => x === n).length;
+    const lado = ([nombre, es]) => { const l = ok.filter(es), con = l.filter(f => f.datos_malos !== ''), parte = (x, fn) => x.length ? Math.round(100 * x.filter(fn).length / x.length) : null; return { nombre, l, n: l.length, tiempo: mediana(l.map(d.tiempo)), malos: parte(con, d.malo), avisos: parte(l, d.aviso), votos: votos(nombre) }; };
     const a = lado(d.a), b = lado(d.b), conB = new Set(b.l.map(f => f.sesion)), personas = new Set(a.l.map(f => f.sesion).filter(x => conB.has(x)));
     const cuenta = m => { let x = 0, y = 0; for (const s of personas) { const p = prom(a.l.filter(f => f.sesion === s).map(m)), q = prom(b.l.filter(f => f.sesion === s).map(m)); if (p < q) x++; else if (p > q) y++; } return [x, y]; };
     const r = { id: d.id, titulo: d.titulo, a, b, personas: personas.size, gana: null, razon: '', estado: 'sin datos' };
     if (!personas.size) return r;
-    const facil = Math.abs((a.facilidad ?? 0) - (b.facilidad ?? 0)) >= .5;
     let c = cuenta(d.malo ? f => +d.malo(f) : d.tiempo);
     if (a.malos !== null && b.malos !== null && Math.abs(a.malos - b.malos) >= 10) { r.gana = a.malos < b.malos ? a.nombre : b.nombre; r.razon = 'calidad'; }
     else if ((c = cuenta(d.tiempo))[0] !== c[1]) { r.gana = c[0] > c[1] ? a.nombre : b.nombre; r.razon = 'tiempo'; }
-    else if (facil) { r.gana = a.facilidad > b.facilidad ? a.nombre : b.nombre; r.razon = 'facilidad'; }
-    r.cuenta = c; r.estado = r.personas < META ? 'faltan personas' : !r.gana || r.razon === 'facilidad' ? 'empate' : azar(...c) < .05 ? 'clara' : 'dudosa';
+    else if (a.votos !== b.votos) { r.gana = a.votos > b.votos ? a.nombre : b.nombre; r.razon = 'preferencia'; }
+    r.cuenta = c; r.estado = r.personas < META ? 'faltan personas' : !r.gana || r.razon === 'preferencia' ? 'empate' : azar(...c) < .05 ? 'clara' : 'dudosa';
     return r;
   });
+}
+// Arma el formulario con el ganador de cada bloque y dice si ya es una de las cuatro propuestas o una mezcla sin probar.
+export function mezcla(D) {
+  const g = id => D.find(r => r.id === id)?.gana, p = g('pasos'), c = g('correo'), d = g('direccion'); if (!p || !c || !d) return undefined;
+  return (Object.entries(PROPUESTAS).find(([, x]) => x.pasos === (p === 'Tres pasos') && x.doble === (c === 'Dos veces') && x.abierta === (d === 'Campo abierto')) || [null])[0];
 }

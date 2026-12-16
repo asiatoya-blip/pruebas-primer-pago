@@ -2,6 +2,7 @@
 <html lang="es-CO">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src https://pruebas-primer-pago.asiatoya.workers.dev http://127.0.0.1:8788; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -10,18 +11,22 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600&family=Work+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="estilo.css?v=20261216b">
-<link rel="stylesheet" href="panel.css?v=20261216b">
-<script type="module" src="panel.js?v=20261216b"></script>
+<link rel="stylesheet" href="estilo.css?v=20261216c">
+<link rel="stylesheet" href="panel.css?v=20261216c">
+<script type="module" src="panel.js?v=20261216c"></script>
 </head>
 <body>
-<header><div class="ancho"><h1>Resultados en vivo</h1><p id="vivo" role="status">Conectando…</p></div></header>
+<header><div class="ancho cabeza"><div><h1>Resultados en vivo</h1><p id="vivo" role="status"></p></div><button type="button" class="esc-boton no-imprimir" id="salir" hidden>Cerrar sesión</button></div></header>
 <main class="ancho">
-<form class="tarjeta bloque" id="entrar" hidden><div class="campo"><label for="clave">Clave del tablero</label><input id="clave" type="text" autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="e-clave"><p class="error" id="e-clave" role="alert"></p></div><button class="boton">Entrar</button></form>
+<form class="tarjeta bloque entrar" id="entrar" hidden novalidate><h2>Iniciar sesión</h2><p class="ayuda">Solo para administradores de la prueba.</p>
+  <div class="campo"><label for="usuario">Usuario</label><input id="usuario" type="text" autocomplete="username" spellcheck="false" autocapitalize="none"></div>
+  <div class="campo"><label for="clave">Contraseña</label><input id="clave" type="password" autocomplete="current-password" aria-describedby="e-clave"><p class="error" id="e-clave" role="alert"></p></div>
+  <button class="boton ancha">Entrar</button></form>
 <div id="tablero" hidden>
-  <div class="tarjeta bloque filtros"><div class="campo"><label for="f-mod">Modalidad</label><select id="f-mod"><option value="">Todas</option><option value="presencial">Presencial</option><option value="a distancia">A distancia</option><option value="ensayo">Solo ensayos</option></select></div><div class="campo"><label for="f-eq">Equipo</label><select id="f-eq"><option value="">Todos</option><option value="celular">Celular</option><option value="computador">Computador</option><option value="tableta">Tableta</option></select></div></div>
+  <div class="tarjeta bloque filtros"><div class="campo"><label for="f-mod">Modalidad</label><select id="f-mod"><option value="">Pruebas reales</option><option value="presencial">Solo presenciales</option><option value="a distancia">Solo a distancia</option><option value="ensayo">Solo ensayos</option></select></div><div class="campo"><label for="f-eq">Equipo</label><select id="f-eq"><option value="">Todos</option><option value="celular">Celular</option><option value="computador">Computador</option><option value="tableta">Tableta</option></select></div></div>
   <div id="salida"></div>
-  <div class="tarjeta bloque acciones no-imprimir"><button type="button" class="boton" id="pdf">Guardar en PDF</button><button type="button" class="boton claro" id="csv">Descargar tareas</button><button type="button" class="boton claro" id="csv-err">Descargar errores</button></div>
+  <section class="tarjeta bloque no-imprimir"><h2>Invitar a distancia</h2><p>Envíe este mismo enlace a todos. Cada sesión recibe su código sola.</p><div class="acciones"><b class="parte" id="enlace"></b><button type="button" class="boton claro" id="copiar">Copiar enlace</button></div></section>
+  <div class="tarjeta bloque acciones no-imprimir"><button type="button" class="boton" id="pdf">Generar reporte</button><button type="button" class="boton claro" id="csv">Descargar tareas</button><button type="button" class="boton claro" id="csv-err">Descargar errores</button></div>
 </div>
 </main>
 </body>

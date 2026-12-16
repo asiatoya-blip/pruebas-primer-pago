@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orden, tareas, PROPUESTAS, COLUMNAS, RURAL, validar, sugerirCorreo, celular, municipio, tipoVia, interpretarDireccion, clasificar, aCSV, resumen, frecuencias, escaneo, decidir, azar, leerCodigo, leerMRZ, leerFrente, leerImpreso, unirLectura, referencias, error, valor, MUNICIPIOS, DECISIONES } from './logica.js';
+import { orden, tareas, PROPUESTAS, COLUMNAS, RURAL, validar, sugerirCorreo, celular, municipio, tipoVia, interpretarDireccion, clasificar, aCSV, resumen, frecuencias, escaneo, decidir, azar, leerCodigo, leerMRZ, leerFrente, leerImpreso, unirLectura, referencias, error, valor, MUNICIPIOS, DECISIONES, buscarMunicipio, bloques, practica, mezcla, CODIGO, codigoNuevo } from './logica.js';
 import { limpiar } from './servidor/index.js';
 
 const HOY = new Date(2026, 11, 16);
@@ -120,6 +120,26 @@ test('municipios oficiales y nombres cortos', () => {
   assert.equal(MUNICIPIOS.length, 1122); assert.equal(municipio('cucuta'), 'San José de Cúcuta, Norte de Santander'); assert.equal(municipio('Bogotá D.C'), 'Bogotá, D. C.'); assert.equal(municipio('tumaco'), 'San Andrés de Tumaco, Nariño');
 });
 test('el servidor solo acepta filas bien formadas', () => {
-  const f = fila({ sesion: 'abc123def', participante: 'P001', propuesta: 'A', posicion: 1 });
-  assert.ok(limpiar(f)); assert.equal(limpiar({ ...f, otra: 1 }), null); assert.equal(limpiar({ ...f, propuesta: 'Z' }), null); assert.equal(limpiar({ ...f, sesion: '<b>' }), null); assert.equal(limpiar({ ...f, metodo: {} }), null); assert.equal(limpiar({ ...f, errores: 'x'.repeat(4000) }), null); assert.equal(limpiar([]), null);
+  const f = fila({ sesion: 'abc123def', participante: 'K7M2QX', propuesta: 'A', posicion: 1 });
+  assert.ok(limpiar(f)); assert.match(codigoNuevo(), CODIGO); for (const participante of ['', '=1+1', '<b>A</b>', 'Ana Díaz', 5]) assert.equal(limpiar({ ...f, participante }), null); assert.equal(limpiar({ ...f, otra: 1 }), null); assert.equal(limpiar({ ...f, propuesta: 'Z' }), null); assert.equal(limpiar({ ...f, sesion: '<b>' }), null); assert.equal(limpiar({ ...f, metodo: {} }), null); assert.equal(limpiar({ ...f, errores: 'x'.repeat(4000) }), null); assert.equal(limpiar([]), null);
+});
+test('lugar de expedición: saca el municipio de un texto con ruido y nunca lo inventa', () => {
+  const b = t => buscarMunicipio(t);
+  for (const t of ['me paso SOPO exp', 'S0PÓ', 'SOPO.', '. SOPO EXPEDICION']) assert.deepEqual(b(t), ['Sopó, Cundinamarca']);
+  assert.deepEqual(b('BOGOTA D.C.'), ['Bogotá, D. C.']); assert.deepEqual(b('SAN VICENTE DEL CAGUAN'), ['San Vicente del Caguán, Caquetá']); assert.deepEqual(b('Soacna'), ['Soacha, Cundinamarca']);
+  assert.equal(b('FLORENCIA').length, 2); assert.deepEqual(b('xx ee qq'), []); assert.deepEqual(b(''), []);
+  // Sin leer bien la fecha, el rótulo dice dónde está. Nunca se toma el lugar de nacimiento.
+  assert.equal(leerImpreso('FECHA DE NACIMIENTO 27-MAR-1990\nPOPAYAN\n(CAUCA)\nLUGAR DE NACIMIENTO\nl2-A8R-2008 me paso SOPO\nFECHA Y LUGAR DE EXPEDICI0N').lugar, 'Sopó, Cundinamarca');
+  assert.equal(leerImpreso('FECHA DE NACIMIENTO 27-MAR-1990\nPOPAYAN\n(CAUCA)\nLUGAR DE NACIMIENTO').lugar, undefined);
+  assert.equal(leerImpreso('27-MAR-1990\nFLORENCIA\n(CAQUETA)\nLUGAR DE NACIMIENTO\n12-ABR-2008 FLORENCIA').lugar, 'Florencia, Caquetá');
+  assert.deepEqual(validar('lugar', 'florencia').opciones.map(x => x[0]), ['Florencia, Caquetá', 'Florencia, Cauca']); assert.equal(validar('lugar', 'Popayn').opciones[0][0], 'Popayán, Cauca'); assert.equal(validar('lugar', 'Sopó, Cundinamarca'), null);
+});
+test('mide por bloque y por propuesta', () => {
+  const f = (sesion, participante, propuesta, mas) => fila({ sesion, participante, propuesta, s_neto: 100, s_documento: 40, s_celular: 5, s_correo: 10, s_correo2: 0, s_direccion: 15, datos_malos: 0, doc_malos: 0, ...mas });
+  const b = bloques([f('a', 'Ana', 'A')])[0]; assert.deepEqual(b.partes, [40, 5, 10, 15, 30]); assert.equal(bloques([])[0].total, null);
+  const l = [f('a', 'Ana Díaz', 'A'), f('a', 'Ana Díaz', 'B', { avisos_direccion: 1, prefiere_direccion: 'Campo abierto' }), f('b', 'x', 'A'), f('b', 'x', 'B')], d = decidir(l).find(x => x.id === 'direccion');
+  assert.equal(d.personas, 2); assert.equal(d.b.avisos, 50); assert.equal(d.a.votos, 1); assert.deepEqual([d.gana, d.razon], ['Campo abierto', 'preferencia']);
+  const g = (p, c, dd) => mezcla([{ id: 'pasos', gana: p }, { id: 'correo', gana: c }, { id: 'direccion', gana: dd }]);
+  assert.equal(g('Una página', 'Una vez', 'Campo abierto'), 'A'); assert.equal(g('Una página', 'Dos veces', 'Campo abierto'), null); assert.equal(g('Una página', null, 'Casillas'), undefined);
+  assert.deepEqual(practica([f('a', 'Ana', 'B', { posicion: 3, s_neto: 50 }), f('a', 'Ana', 'A', { posicion: 2, s_neto: 90 })]), [90, 50, null, null]);
 });

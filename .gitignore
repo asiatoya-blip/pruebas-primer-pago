@@ -6,3 +6,5 @@ node_modules/
 .wrangler/
 dist/
 ENLACE-TABLERO.txt
+ACCESOS-TABLERO.txt
+usuarios.sql
