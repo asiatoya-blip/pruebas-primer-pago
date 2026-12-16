@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es-CO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Resultados en vivo · Formulario de primer pago</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600&family=Work+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="panel.css">
+<script type="module" src="panel.js"></script>
+</head>
+<body>
+<header><div class="ancho"><h1>Resultados en vivo</h1><p id="vivo" role="status">Conectando…</p></div></header>
+<main class="ancho">
+<form class="tarjeta bloque" id="entrar" hidden><div class="campo"><label for="clave">Clave del tablero</label><input id="clave" type="text" autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="e-clave"><p class="error" id="e-clave" role="alert"></p></div><button class="boton">Entrar</button></form>
+<div id="tablero" hidden>
+  <div class="tarjeta bloque filtros"><div class="campo"><label for="f-mod">Modalidad</label><select id="f-mod"><option value="">Todas</option><option value="presencial">Presencial</option><option value="a distancia">A distancia</option><option value="ensayo">Solo ensayos</option></select></div><div class="campo"><label for="f-eq">Equipo</label><select id="f-eq"><option value="">Todos</option><option value="celular">Celular</option><option value="computador">Computador</option><option value="tableta">Tableta</option></select></div></div>
+  <div id="salida"></div>
+  <div class="tarjeta bloque acciones no-imprimir"><button type="button" class="boton" id="pdf">Guardar en PDF</button><button type="button" class="boton claro" id="csv">Descargar tareas</button><button type="button" class="boton claro" id="csv-err">Descargar errores</button></div>
+</div>
+</main>
+</body>
+</html>

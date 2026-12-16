@@ -1,1 +1,8 @@
 .impeccable/
+node_modules/
+.clave.json
+.dev.vars
+.cloudflare/
+.wrangler/
+dist/
+ENLACE-TABLERO.txt

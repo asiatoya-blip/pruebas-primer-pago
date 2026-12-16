@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orden, ordenDoc, PROPUESTAS, PERSONAS, COLUMNAS, validar, sugerirCorreo, celular, municipio, tipoVia, interpretarDireccion, clasificar, datosDistintos, aCSV, deCSV, resumen, frecuencias, equilibrio, comparar } from './logica.js';
+import { orden, ordenDoc, PROPUESTAS, PERSONAS, COLUMNAS, validar, sugerirCorreo, celular, municipio, tipoVia, interpretarDireccion, clasificar, datosDistintos, aCSV, resumen, frecuencias, equilibrio, decidir, azar, leerFrente, leerReverso, DECISIONES } from './logica.js';
+import { limpiar } from './servidor/index.js';
 
 const p = PERSONAS[0], bien = { ...p, medio: 'PSE' }, HOY = new Date(2026, 11, 16);
 const fila = x => ({ ...Object.fromEntries(COLUMNAS.map(c => [c, ''])), completo: 'sí', ...x });
@@ -57,18 +58,32 @@ test('clasifica el error sin devolver valores', () => {
   assert.equal(clasificar('987123456', '9871234560'), 'falta un carácter'); assert.equal(clasificar('98712345600', '9871234560'), 'sobra un carácter'); assert.equal(clasificar('9871234561', '9871234560'), 'un carácter cambiado');
   assert.deepEqual(datosDistintos({ ...bien, apellidos: p.leido, correo: 'x@y.co' }, p), { apellidos: 'tilde, diéresis o eñe', correo: 'dato distinto' });
 });
-test('CSV de ida y vuelta, resumen y frecuencias', () => {
+test('resumen, frecuencias y CSV', () => {
   const a = fila({ propuesta: 'A', s_neto: 90, avisos: 2, datos_malos: 0, errores: 'correo~dominio mal escrito~aviso~4|correo~dominio mal escrito~aviso~8' });
-  const t = deCSV(aCSV([a])), r = resumen([...t, { ...a, s_neto: 130, errores: '' }])[0];
-  assert.equal(r.tiempo, 110); assert.equal(r.menos2, 50); assert.deepEqual(frecuencias(t), [{ campo: 'correo', tipo: 'dominio mal escrito', etapa: 'aviso', veces: 2, s: 6 }]);
-  assert.throws(() => deCSV('a;b\n1;2'));
+  const r = resumen([a, { ...a, s_neto: 130, errores: '' }])[0];
+  assert.equal(r.tiempo, 110); assert.equal(r.menos2, 50); assert.deepEqual(frecuencias([a]), [{ campo: 'correo', tipo: 'dominio mal escrito', etapa: 'aviso', veces: 2, s: 6 }]);
+  assert.equal(aCSV([a]).split('\r\n').length, 2);
 });
 test('equilibrio del escaneo', () => {
   const d = (e, f, m) => [['E', e], ['F', f], ['M', m]].map(([propuesta, s_neto]) => fila({ propuesta, s_neto }));
   assert.equal(equilibrio(d(20, 60, 40)).tasa, 50); assert.equal(equilibrio(d(45, 60, 40)).tasa, 0); assert.equal(equilibrio(d(20, 35, 40)).tasa, 100); assert.equal(equilibrio([]), null);
 });
-test('compara dentro de cada sesión', () => {
-  const f = (sesion, propuesta, s_direccion) => fila({ sesion, propuesta, s_direccion });
-  const r = comparar([f('x', 'A', 8), f('x', 'B', 12), f('x', 'C', 14), f('x', 'D', 10), f('y', 'A', 9), f('y', 'C', 7)], 'abierta', q => +q.s_direccion);
-  assert.deepEqual(r, { si: 9, no: 12, mediaSi: 9, mediaNo: 11, pares: 2, ganaSi: 1, ganaNo: 1 });
+test('decide: primero calidad, luego tiempo, y pide 12 personas', () => {
+  const s = (n, e, m, maloE = 0) => Array.from({ length: n }, (_, i) => [fila({ sesion: 's' + i, propuesta: 'E', s_neto: e, datos_malos: maloE, facilidad: 6 }), fila({ sesion: 's' + i, propuesta: 'M', s_neto: m, datos_malos: 0, facilidad: 5 })]).flat();
+  const doc = f => decidir(f)[0];
+  assert.deepEqual([doc(s(12, 20, 40)).gana, doc(s(12, 20, 40)).razon, doc(s(12, 20, 40)).estado], ['Escanear', 'tiempo', 'clara']);
+  assert.deepEqual([doc(s(12, 20, 40, 1)).gana, doc(s(12, 20, 40, 1)).razon], ['Escribir a mano', 'calidad']);
+  assert.equal(doc(s(5, 20, 40)).estado, 'faltan personas'); assert.equal(decidir([])[0].estado, 'sin datos'); assert.equal(decidir([]).length, DECISIONES.length);
+  const mixta = [...s(7, 20, 40), ...s(6, 40, 20).map(f => ({ ...f, sesion: 'x' + f.sesion }))]; assert.equal(doc(mixta).estado, 'dudosa');
+  assert.ok(Math.abs(azar(0, 6) - 0.03125) < 1e-9); assert.equal(azar(3, 3), 1);
+});
+test('interpreta el texto leído, con ruido, y reconoce cuando no pudo', () => {
+  assert.deepEqual(leerFrente('DOCUMENTO DE PRUEBA - SIN VALIDEZ\nNúmero\n9.871.234.560 |\nApellidos\nArgüello Díaz _\nNombres\nLaura Marcela'), { numero: '9871234560', apellidos: 'Argüello Díaz', nombres: 'Laura Marcela' });
+  assert.equal(leerFrente('Nümero\n9.8Z1\nApelidos\nArg'), null);
+  assert.deepEqual(leerReverso('Fecha de nacimiento\n14 de agosfo de 1985\nLugar de expedición\nPitaIito, Huila\n||||'), { dia: '14', mes: '8', anio: '1985', lugar: 'Pitalito, Huila' });
+  assert.equal(leerReverso('Fecha\nborroso'), null);
+});
+test('el servidor solo acepta filas bien formadas', () => {
+  const f = fila({ sesion: 'abc123def', participante: 'P001', propuesta: 'A', posicion: 1 });
+  assert.ok(limpiar(f)); assert.equal(limpiar({ ...f, otra: 1 }), null); assert.equal(limpiar({ ...f, propuesta: 'Z' }), null); assert.equal(limpiar({ ...f, sesion: '<b>' }), null); assert.equal(limpiar({ ...f, metodo: {} }), null); assert.equal(limpiar({ ...f, errores: 'x'.repeat(4000) }), null); assert.equal(limpiar([]), null);
 });

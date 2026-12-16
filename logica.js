@@ -7,8 +7,8 @@ export const PROPUESTAS = {
   D: { nombre: 'Tres pasos, correo dos veces, dirección abierta', pasos: true, doble: true, abierta: true },
 };
 export const TAREAS = {
-  E: { nombre: 'Escanear, lectura correcta', doc: true, escanea: true },
-  F: { nombre: 'Escanear, falla la primera lectura', doc: true, escanea: true, falla: true },
+  E: { nombre: 'Escanear', doc: true, escanea: true },
+  F: { nombre: 'Escanear cuando falla una lectura', doc: true, escanea: true, falla: true },
   M: { nombre: 'Escribir a mano', doc: true },
 };
 // Cuadrado latino balanceado: cada propuesta pasa por cada posición y sigue a cada otra una vez.
@@ -141,6 +141,22 @@ export function validar(campo, v, todo = {}, hoy = new Date()) {
   return null;
 }
 
+// ---------- Interpretar el texto que entrega el lector ----------
+const renglones = t => t.split('\n').map(x => x.trim()).filter(Boolean);
+const soloNombre = t => (t || '').split(/\s+/).map(w => w.replace(/[^\p{L}\p{M}'-]/gu, '')).filter(w => w.length > 1).join(' ');
+export function leerFrente(texto) {
+  const l = renglones(texto), tras = rotulo => { const i = l.findIndex(x => x.split(/\s+/).some(w => distancia(plano(w), rotulo) <= 2)); return i < 0 ? '' : soloNombre(l[i + 1]); };
+  const n = (texto.match(/\d[\d., ]{6,14}\d/g) || []).map(cifras).find(x => x.length >= 8 && x.length <= 10);
+  const r = { numero: n || '', apellidos: tras('apellidos'), nombres: tras('nombres') };
+  return r.numero && r.apellidos.length > 2 && r.nombres.length > 2 ? r : null;
+}
+export function leerReverso(texto) {
+  const l = renglones(texto).map(plano), f = plano(texto.replace(/\n/g, ' ')).match(/(\d{1,2})\s*de\s*([a-z]{3,})\s*de\s*(\d{4})/);
+  const mes = f ? MES.findIndex(m => distancia(m, f[2]) <= 2) + 1 : 0;
+  const lugar = MUNICIPIOS.map(m => [Math.min(...l.map(x => distancia(x.replace(/[^a-z ,]/g, '').trim(), plano(m)))), m]).sort((a, c) => a[0] - c[0])[0];
+  return mes && lugar[0] <= 3 ? { dia: String(+f[1]), mes: String(mes), anio: f[3], lugar: lugar[1] } : null;
+}
+
 export function clasificar(escrito, correcto) {
   const a = (escrito || '').trim().replace(/\s+/g, ' ').toLowerCase(), b = correcto.toLowerCase();
   if (a === b) return null;
@@ -163,13 +179,8 @@ export function datosDistintos(todo, p, soloDoc = false) {
 }
 
 export const CAMPOS = ['numero', 'nombres', 'apellidos', 'fecha', 'lugar', 'celular', 'correo', 'correo2', 'direccion'];
-export const COLUMNAS = ['sesion', 'participante', 'inicio', 'propuesta', 'posicion', 'persona', 'modalidad', 'metodo', 'dispositivo', 'completo', 's_total', 's_escaneo', 's_lectura', 's_tarjeta', 's_neto', 's_tecleo', 'teclas', 'borrados', 'avisos', 'intentos_fallidos', 'sugerencias', 'sugerencias_usadas', 'saltos', 'regresos', 'correo2_pegado', 'via_abreviada', 'tras_falla', 'camara_fallo', 'datos_malos', 'cuales_malos', 'correo_bien', 'direccion_bien', 'error_lectura_corregido', 'facilidad', ...CAMPOS.flatMap(c => ['s_' + c, 'borrados_' + c, 'avisos_' + c]), 'errores'];
+export const COLUMNAS = ['sesion', 'participante', 'inicio', 'propuesta', 'posicion', 'persona', 'modalidad', 'metodo', 'dispositivo', 'completo', 's_total', 's_escaneo', 's_lectura', 's_tarjeta', 's_neto', 's_tecleo', 'teclas', 'borrados', 'avisos', 'intentos_fallidos', 'sugerencias', 'sugerencias_usadas', 'saltos', 'regresos', 'correo2_pegado', 'via_abreviada', 'lector', 'fallos_lectura', 'tras_falla', 'camara_fallo', 'datos_malos', 'cuales_malos', 'correo_bien', 'direccion_bien', 'error_lectura_corregido', 'facilidad', ...CAMPOS.flatMap(c => ['s_' + c, 'borrados_' + c, 'avisos_' + c]), 'errores'];
 export const aCSV = filas => '﻿' + [COLUMNAS, ...filas.map(f => COLUMNAS.map(c => f[c] ?? ''))].map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(';')).join('\r\n');
-export function deCSV(texto) {
-  const [cab, ...filas] = texto.replace(/^﻿/, '').trim().split(/\r?\n/).map(l => l.split(';').map(x => x.replace(/^"|"$/g, '').replace(/""/g, '"')));
-  if (COLUMNAS.some((c, i) => cab[i] !== c)) throw new Error('El archivo no es de esta versión de la prueba.');
-  return filas.map(f => Object.fromEntries(cab.map((c, i) => [c, f[i]]).filter(([c]) => COLUMNAS.includes(c))));
-}
 export const mediana = a => { if (!a.length) return null; const s = a.map(Number).sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 // `errores` guarda "campo~tipo~etapa~segundos" separados por |. Etapa: aviso (lo vio) o quedó (se envió mal).
 export const eventos = filas => filas.flatMap(f => (f.errores || '').split('|').filter(Boolean).map(e => { const [campo, tipo, etapa, s] = e.split('~'); return { sesion: f.sesion, participante: f.participante, propuesta: f.propuesta, campo, tipo, etapa, s: s || '' }; }));
@@ -184,18 +195,44 @@ export function equilibrio(filas) {
   if ([e, x, m].includes(null)) return null;
   return { e, f: x, m, n: new Set(filas.filter(f => f.propuesta === 'M' && f.completo === 'sí').map(f => f.sesion)).size, tasa: e >= m ? 0 : x <= m ? 100 : Math.round(100 * (m - e) / (x - e)) };
 }
-// Compara dos niveles de una decisión dentro de cada sesión.
-export function comparar(filas, rasgo, medir) {
-  const ok = filas.filter(f => PROPUESTAS[f.propuesta] && f.completo === 'sí'), v = { true: [], false: [] }, s = new Map();
-  for (const f of ok) { const n = PROPUESTAS[f.propuesta][rasgo], x = medir(f); v[n].push(x); if (!s.has(f.sesion)) s.set(f.sesion, { true: [], false: [] }); s.get(f.sesion)[n].push(x); }
-  const prom = a => a.reduce((x, y) => x + y, 0) / a.length, pares = [...s.values()].filter(x => x.true.length && x.false.length);
-  const media = a => a.length ? prom(a) : null;
-  return { si: mediana(v.true), no: mediana(v.false), mediaSi: media(v.true), mediaNo: media(v.false), pares: pares.length, ganaSi: pares.filter(x => prom(x.true) < prom(x.false)).length, ganaNo: pares.filter(x => prom(x.true) > prom(x.false)).length };
-}
 export function resumen(filas, claves = Object.keys(PROPUESTAS)) {
   return claves.map(p => {
     const t = filas.filter(f => f.propuesta === p), ok = t.filter(f => f.completo === 'sí'), pct = fn => ok.length ? Math.round(100 * ok.filter(fn).length / ok.length) : null, prom = k => ok.length ? +(ok.reduce((s, f) => s + +f[k], 0) / ok.length).toFixed(1) : null;
     const leidos = ok.filter(f => f.error_lectura_corregido !== '');
     return { propuesta: p, n: t.length, completas: t.length ? Math.round(100 * ok.length / t.length) : null, tiempo: mediana(ok.map(f => f.s_neto)), menos2: pct(f => +f.s_neto < 120), tecleo: mediana(ok.map(f => f.s_tecleo)), avisos: prom('avisos'), borrados: prom('borrados'), correo: pct(f => f.correo_bien === 'sí'), direccion: pct(f => f.direccion_bien === 'sí'), perfectos: pct(f => +f.datos_malos === 0), lectura: leidos.length ? Math.round(100 * leidos.filter(f => f.error_lectura_corregido === 'sí').length / leidos.length) : null, facilidad: mediana(ok.filter(f => f.facilidad !== '').map(f => f.facilidad)) };
+  });
+}
+
+// ---------- Decisiones ----------
+// Probabilidad de ver una diferencia así por azar (prueba de signos, dos colas).
+export function azar(a, b) {
+  const n = a + b, k = Math.min(a, b); if (!n) return 1;
+  let c = 1, t = 0; for (let i = 0; i <= k; i++) { t += c; c = c * (n - i) / (i + 1); }
+  return Math.min(1, 2 * t / 2 ** n);
+}
+const de = (rasgo, v) => f => PROPUESTAS[f.propuesta]?.[rasgo] === v, alguno = f => +f.datos_malos > 0;
+export const DECISIONES = [
+  { id: 'documento', titulo: 'Documento', a: ['Escanear', f => f.propuesta === 'E'], b: ['Escribir a mano', f => f.propuesta === 'M'], tiempo: f => +f.s_neto, malo: alguno },
+  { id: 'pasos', titulo: 'Formulario', a: ['Una página', de('pasos', false)], b: ['Tres pasos', de('pasos', true)], tiempo: f => +f.s_neto, malo: alguno },
+  { id: 'correo', titulo: 'Correo', a: ['Una vez', de('doble', false)], b: ['Dos veces', de('doble', true)], tiempo: f => +f.s_correo + +f.s_correo2, malo: f => f.correo_bien === 'no' },
+  { id: 'direccion', titulo: 'Dirección', a: ['Campo abierto', de('abierta', true)], b: ['Casillas', de('abierta', false)], tiempo: f => +f.s_direccion, malo: f => f.direccion_bien === 'no' },
+];
+export const META = 12; // personas mínimas antes de decidir
+// Primero calidad (10 puntos o más de diferencia), luego tiempo en la mayoría de las personas, luego facilidad.
+export function decidir(filas) {
+  const ok = filas.filter(f => f.completo === 'sí'), prom = l => l.reduce((x, y) => x + y, 0) / l.length;
+  return DECISIONES.map(d => {
+    const lado = ([nombre, es]) => { const l = ok.filter(es), facil = l.filter(f => f.facilidad !== '').map(f => +f.facilidad); return { nombre, l, n: l.length, tiempo: mediana(l.map(d.tiempo)), malos: l.length ? Math.round(100 * l.filter(d.malo).length / l.length) : null, facilidad: facil.length ? prom(facil) : null }; };
+    const a = lado(d.a), b = lado(d.b), conB = new Set(b.l.map(f => f.sesion)), personas = new Set(a.l.map(f => f.sesion).filter(x => conB.has(x)));
+    const cuenta = m => { let x = 0, y = 0; for (const s of personas) { const p = prom(a.l.filter(f => f.sesion === s).map(m)), q = prom(b.l.filter(f => f.sesion === s).map(m)); if (p < q) x++; else if (p > q) y++; } return [x, y]; };
+    const r = { id: d.id, titulo: d.titulo, a, b, personas: personas.size, gana: null, razon: '', estado: 'sin datos' };
+    if (!personas.size) return r;
+    const facil = Math.abs((a.facilidad ?? 0) - (b.facilidad ?? 0)) >= .5;
+    let c = cuenta(d.malo ? f => +d.malo(f) : d.tiempo);
+    if (Math.abs(a.malos - b.malos) >= 10) { r.gana = a.malos < b.malos ? a.nombre : b.nombre; r.razon = 'calidad'; }
+    else if ((c = cuenta(d.tiempo))[0] !== c[1]) { r.gana = c[0] > c[1] ? a.nombre : b.nombre; r.razon = 'tiempo'; }
+    else if (facil) { r.gana = a.facilidad > b.facilidad ? a.nombre : b.nombre; r.razon = 'facilidad'; }
+    r.cuenta = c; r.estado = r.personas < META ? 'faltan personas' : !r.gana || r.razon === 'facilidad' ? 'empate' : azar(...c) < .05 ? 'clara' : 'dudosa';
+    return r;
   });
 }
