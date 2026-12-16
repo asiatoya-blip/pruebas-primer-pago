@@ -16,7 +16,7 @@
 .estado { font-weight:500; } .estado.clara { color:var(--verde); } .estado.dudosa { color:#7a4a00; }
 .pares { display:grid; grid-template-columns:1fr 1fr; gap:.5rem 2.5rem; }
 .pares h3 { grid-column:1/-1; } .pares h3:not(:first-child) { margin-top:1.25rem; }
-.pares .grafica { grid-template-columns:8.5rem 1fr; }
+.pares .grafica { align-content:start; grid-template-columns:8.5rem 1fr; }
 .grafica { display:grid; grid-template-columns:minmax(84px,auto) 1fr; gap:.5rem .75rem; align-items:center; margin:0; }
 .grafica figcaption { grid-column:1/-1; color:var(--suave); font-size:.9375rem; }
 .fila { display:contents; }

@@ -49,7 +49,9 @@ El tablero calcula cuántas lecturas de cada 100 pueden fallar antes de que esca
 
 `panel.html` pide usuario y contraseña. Hay 3 usuarios; sus claves están en `ACCESOS-TABLERO.txt`, que no se publica. La sesión vence a las 12 horas o al cerrar la pestaña.
 
-Mide de las dos formas:
+Compara **celular y computador**: éxito al primer intento, tiempo, datos mal leídos, facilidad, qué falló y qué detuvo a la persona frente a la cámara. El equipo se detecta solo. Meta: 12 personas en cada uno. Gana donde más se logra a la primera; si empatan, donde toma menos tiempo, y luego donde es más fácil.
+
+Mide los formularios de dos formas:
 
 - **Por bloque** (documento, correo, dirección y páginas): qué opción gana en cada parte.
 - **Por propuesta completa**: cuánto tarda todo, en qué bloque se va el tiempo y qué tan fácil fue.
@@ -95,6 +97,10 @@ Nunca se guardan las fotos, los datos del formulario, el nombre ni la dirección
 | `fallos_lectura`, `tras_falla` | Lecturas que fallaron solas y qué hizo la persona |
 | `camara_fallo` | Si la cámara no abrió |
 | `captura` | Si las fotos se tomaron solas o con el botón |
+| `dispositivo`, `sistema`, `resolucion` | Celular, computador o tableta; sistema; y tamaño de la imagen de la cámara |
+| `fallas_escaneo` | Cada falla: lado que no se leyó y causa más probable, cámara que no abrió y por qué, o escaneo cancelado |
+| `esc_<causa>` | Segundos que cada aviso del escáner tuvo detenida a la persona |
+| `facil_escaneo` | Qué tan fácil fue escanear en ese equipo, de 1 a 7 |
 | `prefiere_<bloque>`, `comentario` | Respuestas de la última pantalla |
 | `datos_malos`, `cuales_malos` | Datos enviados que no coinciden con la referencia |
 | `error_lectura_corregido` | Si la persona corrigió los datos que el lector leyó mal |

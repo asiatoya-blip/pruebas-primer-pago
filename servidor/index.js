@@ -37,10 +37,10 @@ export default {
     const origen = pedido.headers.get('Origin'), cabeceras = { Vary: 'Origin', 'Cache-Control': 'no-store', ...(ORIGENES.includes(origen) && { 'Access-Control-Allow-Origin': origen, 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Max-Age': '86400' }) };
     const responder = (cuerpo, status = 200) => Response.json(cuerpo, { status, headers: cabeceras });
     if (pedido.method === 'OPTIONS') return new Response(null, { status: 204, headers: cabeceras });
-    const ruta = new URL(pedido.url).pathname;
-    if (ruta === '/turno' && pedido.method === 'GET') { // orden de tareas menos usado, de 1 a 8; no revela nada más
+    const url = new URL(pedido.url), ruta = url.pathname;
+    if (ruta === '/turno' && pedido.method === 'GET') { // orden de tareas menos usado en ese tipo de equipo, de 1 a 8; no revela nada más
       const { success } = await env.LIMITE.limit({ key: pedido.headers.get('CF-Connecting-IP') || 'local' }); if (!success) return responder({ error: 'Demasiados envíos' }, 429);
-      const { results } = await env.BD.prepare("SELECT json_extract(datos, '$.orden') AS orden, COUNT(DISTINCT sesion) AS n FROM tareas WHERE json_extract(datos, '$.modalidad') <> 'ensayo' GROUP BY 1").all();
+      const { results } = await env.BD.prepare("SELECT json_extract(datos, '$.orden') AS orden, COUNT(DISTINCT sesion) AS n FROM tareas WHERE json_extract(datos, '$.modalidad') <> 'ensayo' AND json_extract(datos, '$.dispositivo') = ?1 GROUP BY 1").bind(url.searchParams.get('equipo') || '').all();
       const usos = o => results.find(x => x.orden === o)?.n || 0;
       return responder({ orden: [1, 2, 3, 4, 5, 6, 7, 8].reduce((a, b) => usos(b) < usos(a) ? b : a) });
     }

@@ -1,5 +1,5 @@
 // Escáner de cédula a pantalla completa. Guía a la persona, toma la foto sola cuando sirve y busca el código mientras encuadra.
-import { buscarCodigo, GIROS } from './lector.js?v=20261216c';
+import { buscarCodigo, GIROS } from './lector.js?v=20261216d';
 
 const CARA = [['Parte frontal', 'Lado con su fotografía'], ['Parte trasera', 'Lado con el código o las líneas de texto']];
 const MARGEN = 1.1; // se guarda un 10 % más que el marco, por si la cédula quedó un poco salida
@@ -33,7 +33,9 @@ const SILUETA = {
 };
 let tipo = 'amarilla'; // se recuerda entre tareas
 
-// Devuelve { fotos: { 0, 1 }, codigo, manual }, { cancelado } o { sinCamara }.
+// Por qué no abrió la cámara, en palabras.
+const MOTIVO = { NotAllowedError: 'permiso negado', NotFoundError: 'equipo sin cámara', OverconstrainedError: 'equipo sin cámara', NotReadableError: 'cámara ocupada por otro programa' };
+// Devuelve { fotos: { 0, 1 }, codigo, manual }, { cancelado } o { sinCamara: motivo }. Siempre con `ms` (tiempo en cada aviso) y `resolucion`.
 // `alTomar(cara, imagen)` puede empezar a leer el frente mientras la persona gira la cédula. Entrega su texto.
 export async function escanear(caras, alTomar) {
   const d = document.createElement('dialog'); d.className = 'escaner'; d.setAttribute('aria-labelledby', 'esc-titulo');
@@ -44,7 +46,7 @@ export async function escanear(caras, alTomar) {
   <div class="esc-abajo"><button type="button" class="esc-boton" id="esc-luz" aria-pressed="false" hidden>Linterna</button><button type="button" class="esc-boton" id="esc-foto" hidden>Tomar foto</button><span id="esc-cuenta"></span></div>`;
   document.body.append(d); d.showModal();
   const $ = s => d.querySelector(s), v = $('video'), marco = $('.esc-marco'), fotos = {};
-  let flujo = null, codigo = null, manual = false, abierto = true, tomar = null, cuadro = '', desdeAviso = 0, lado = caras[0];
+  let flujo = null, codigo = null, manual = false, resolucion = '', abierto = true, tomar = null, cuadro = '', desdeAviso = 0, ms = {}, lado = caras[0];
   const dibujar = () => { $('svg').innerHTML = SILUETA[tipo][lado]; d.querySelectorAll('[data-tipo]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tipo === tipo)); };
   d.querySelectorAll('[data-tipo]').forEach(b => { b.onclick = () => { tipo = b.dataset.tipo; dibujar(); }; });
   const subtitulo = () => { $('#esc-titulo').textContent = CARA[lado][0]; $('#esc-sub').textContent = CARA[lado][1]; $('#esc-cuenta').textContent = caras.length > 1 ? `${caras.indexOf(lado) + 1} de ${caras.length}` : ''; };
@@ -54,9 +56,9 @@ export async function escanear(caras, alTomar) {
   const decir = (t, bien = false) => { const n = performance.now(); if (t === cuadro || n - desdeAviso < 500) return; cuadro = t; desdeAviso = n; $('#esc-aviso').textContent = t; d.classList.toggle('bien', bien); };
   try {
     flujo = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 }, resizeMode: { ideal: 'none' } } }); // sin recorte: se necesita toda la resolución
-  } catch { if (abierto) d.close(); return { sinCamara: true }; }
-  if (!abierto) { flujo.getTracks().forEach(t => t.stop()); return { cancelado: true }; }
-  v.srcObject = flujo; await v.play().catch(() => {});
+  } catch (e) { if (abierto) d.close(); return { sinCamara: MOTIVO[e.name] || 'no abrió', ms, resolucion }; }
+  if (!abierto) { flujo.getTracks().forEach(t => t.stop()); return { cancelado: true, ms, resolucion }; }
+  v.srcObject = flujo; await v.play().catch(() => {}); resolucion = v.videoWidth ? `${v.videoWidth}x${v.videoHeight}` : '';
   const pista = flujo.getVideoTracks()[0], puede = pista.getCapabilities?.() || {};
   if (puede.focusMode?.includes('continuous')) pista.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
   if (puede.torch) { const b = $('#esc-luz'); b.hidden = false; b.onclick = async () => { const on = b.getAttribute('aria-pressed') !== 'true'; try { await pista.applyConstraints({ advanced: [{ torch: on }] }); b.setAttribute('aria-pressed', on); } catch { b.hidden = true; } }; }
@@ -88,14 +90,15 @@ export async function escanear(caras, alTomar) {
             // Al girarla, la cédula sale del marco o se ve distinta. Pasados 6 s no se insiste.
             if (!volteada) volteada = bordes < 2 || otraCara(grueso(g), frente) || va > 6000;
             const buscando = i === 1 && tipo === 'amarilla' && quieta > 900;
-            let ok = false;
-            if (luz < 45 - 20 * cede) decir('Está oscuro. Busque más luz.');
-            else if (!volteada) decir('Ahora gire la cédula.');
-            else if (bordes < (cede < .5 ? 3 : 2)) decir('Ubique la cédula dentro del marco.');
-            else if (brillo > .1 && brillo < .45 && va < 3000) decir('Hay un reflejo. Inclínela un poco.'); // una cédula clara puede saturar casi todo
-            else if (mov > 9 + 9 * cede) decir('No la mueva.');
-            else if (n < 40 - 28 * cede) decir('Espere a que se vea nítida.');
-            else { ok = true; decir(buscando ? (quieta > 3500 ? 'Acérquela hasta llenar el marco.' : 'Leyendo el código. No la mueva.') : 'Perfecto. No la mueva.', true); }
+            let ok = false, estorbo = '';
+            if (luz < 45 - 20 * cede) { estorbo = 'luz'; decir('Está oscuro. Busque más luz.'); }
+            else if (!volteada) { estorbo = 'giro'; decir('Ahora gire la cédula.'); }
+            else if (bordes < (cede < .5 ? 3 : 2)) { estorbo = 'encuadre'; decir('Ubique la cédula dentro del marco.'); }
+            else if (brillo > .1 && brillo < .45 && va < 3000) { estorbo = 'reflejo'; decir('Hay un reflejo. Inclínela un poco.'); } // una cédula clara puede saturar casi todo
+            else if (mov > 9 + 9 * cede) { estorbo = 'movimiento'; decir('No la mueva.'); }
+            else if (n < 40 - 28 * cede) { estorbo = 'enfoque'; decir('Espere a que se vea nítida.'); }
+            else { ok = true; if (buscando) estorbo = 'codigo'; decir(buscando ? (quieta > 3500 ? 'Acérquela hasta llenar el marco.' : 'Leyendo el código. No la mueva.') : 'Perfecto. No la mueva.', true); }
+            if (estorbo) ms[estorbo] = (ms[estorbo] || 0) + paso;
             // Un cuadro malo no borra lo avanzado: el pulso nunca es perfecto.
             quieta = ok ? quieta + paso : Math.max(0, quieta - 2 * paso);
             // En la amarilla el código de barras da el dato exacto: se le dan unos segundos antes de conformarse con la foto.
@@ -109,7 +112,7 @@ export async function escanear(caras, alTomar) {
         while (!listo && abierto) { if (v.videoWidth) { const imagen = recorte(null, MARGEN), c = await buscarCodigo(imagen, [GIROS[giro++ % 7]]).catch(() => null); if (c && !listo) { codigo = c; tomar({ imagen }); } } await espera(30); }
       })();
     });
-    if (!toma) { await fin; return { cancelado: true }; }
+    if (!toma) { await fin; return { cancelado: true, ms, resolucion }; }
     fotos[i] = toma.imagen || recorte(null, MARGEN); manual ||= !!toma.mano; // el cuadro donde se leyó el código es nítido: sirve también para el texto
     alTomar?.(i, fotos[i])?.then(t => { if (i === 0 && /nuip/i.test(t)) { tipo = 'digital'; if (abierto) dibujar(); } });
     if (i === 0) frente = grueso(grises(recorte(chico, 1.24).getContext('2d'), W, H));
@@ -119,8 +122,8 @@ export async function escanear(caras, alTomar) {
       try { const b = await Promise.race([new ImageCapture(pista).takePhoto(), espera(2500).then(() => { throw 0; })]), m = await createImageBitmap(b), e = Math.min(1, 2600 / m.width), c = lienzo(m.width * e, m.height * e); c.getContext('2d').drawImage(m, 0, 0, c.width, c.height); m.close(); codigo = await buscarCodigo(c, GIROS.slice(0, 5)); } catch { /* se sigue con el cuadro del video */ }
     }
     await espera(i === 0 && caras.length > 1 ? 900 : 250); d.classList.remove('tomada');
-    if (!abierto) return { cancelado: true };
+    if (!abierto) return { cancelado: true, ms, resolucion };
   }
   tomar = null; d.close(); await fin;
-  return { fotos, codigo, manual };
+  return { fotos, codigo, manual, ms, resolucion };
 }

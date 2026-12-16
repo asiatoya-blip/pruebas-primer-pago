@@ -102,6 +102,9 @@ a.boton { display:inline-flex; align-items:center; text-decoration:none; }
 .ficha dd { margin:0; font-weight:600; overflow-wrap:anywhere; }
 .escala { display:grid; grid-template-columns:repeat(7,1fr); gap:.5rem; }
 .escala button { min-height:52px; border:1.5px solid var(--azul); border-radius:8px; background:#fff; color:var(--azul); font-weight:600; cursor:pointer; padding:0; }
+.notas label { position:relative; cursor:pointer; } .notas input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+.notas span { display:grid; place-items:center; min-height:52px; border:1.5px solid var(--azul); border-radius:8px; color:var(--azul); font-weight:600; }
+.notas :checked + span { background:var(--azul); color:#fff; } .notas :focus-visible + span { outline:3px solid var(--azul); outline-offset:2px; }
 .extremos { display:flex; justify-content:space-between; color:var(--suave); font-size:.9375rem; }
 
 dialog { border:0; border-radius:16px; padding:1.5rem; width:min(460px,100% - 2rem); }
@@ -117,7 +120,7 @@ dialog.escaner { position:fixed; inset:0; width:100vw; height:100dvh; max-width:
 .esc-marco text { font:600 34px "Work Sans",sans-serif; text-anchor:middle; fill:#0b2350; fill-opacity:1; stroke:#fff; stroke-opacity:.9; stroke-width:10; paint-order:stroke; }
 .escaner.bien .esc-marco svg { opacity:.4; }
 .esc-tipo { display:flex; flex-basis:100%; gap:.5rem; }
-.esc-tipo button { min-height:44px; flex:1; max-width:200px; border-radius:22px; border:1.5px solid #fff; background:rgb(0 0 0/.45); color:#fff; font-weight:600; cursor:pointer; }
+.esc-tipo button { min-height:44px; flex:1; white-space:nowrap; max-width:200px; border-radius:22px; border:1.5px solid #fff; background:rgb(0 0 0/.45); color:#fff; font-weight:600; cursor:pointer; }
 .esc-tipo button[aria-pressed=true] { background:#fff; color:#222; }
 .escaner.tomada .esc-marco { background:rgb(255 255 255/.55); }
 .esc-arriba { position:absolute; inset:0 0 auto; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:1rem; padding:max(1rem,env(safe-area-inset-top)) 1.1rem 0; }
@@ -128,6 +131,12 @@ dialog.escaner { position:fixed; inset:0; width:100vw; height:100dvh; max-width:
 .esc-abajo > :last-child { grid-column:3; justify-self:end; font-weight:600; } .esc-abajo > :nth-child(2) { grid-column:2; } .esc-abajo > :first-child { grid-column:1; grid-row:1; justify-self:start; }
 .esc-boton { min-height:44px; padding:0 1rem; border-radius:22px; border:1.5px solid #fff; background:rgb(0 0 0/.45); color:#fff; font-weight:600; cursor:pointer; } .esc-boton[aria-pressed=true] { background:#fff; color:#222; }
 .escaner :focus-visible { outline-color:#fff; }
+/* En computador la cámara tiene menos resolución: el marco crece para aprovecharla. */
+@media (orientation:landscape) {
+  .esc-marco { top:53%; width:min(70vw,calc(66dvh*1.586)); }
+  .esc-aviso { top:calc(53% + min(70vw,66dvh*1.586)/3.172 + .75rem); }
+  .esc-tipo { flex:0 0 auto; flex-basis:auto; order:1; } .esc-tipo button { padding:0 1.1rem; } #esc-cerrar { order:2; }
+}
 #lectura .boton { margin:.75rem 1rem 0 0; }
 .parte { overflow-wrap:anywhere; font-weight:600; }
 .tabla { overflow-x:auto; }

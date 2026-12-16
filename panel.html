@@ -11,9 +11,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600&family=Work+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="estilo.css?v=20261216c">
-<link rel="stylesheet" href="panel.css?v=20261216c">
-<script type="module" src="panel.js?v=20261216c"></script>
+<link rel="stylesheet" href="estilo.css?v=20261216d">
+<link rel="stylesheet" href="panel.css?v=20261216d">
+<script type="module" src="panel.js?v=20261216d"></script>
 </head>
 <body>
 <header><div class="ancho cabeza"><div><h1>Resultados en vivo</h1><p id="vivo" role="status"></p></div><button type="button" class="esc-boton no-imprimir" id="salir" hidden>Cerrar sesión</button></div></header>
@@ -25,7 +25,7 @@
 <div id="tablero" hidden>
   <div class="tarjeta bloque filtros"><div class="campo"><label for="f-mod">Modalidad</label><select id="f-mod"><option value="">Pruebas reales</option><option value="presencial">Solo presenciales</option><option value="a distancia">Solo a distancia</option><option value="ensayo">Solo ensayos</option></select></div><div class="campo"><label for="f-eq">Equipo</label><select id="f-eq"><option value="">Todos</option><option value="celular">Celular</option><option value="computador">Computador</option><option value="tableta">Tableta</option></select></div></div>
   <div id="salida"></div>
-  <section class="tarjeta bloque no-imprimir"><h2>Invitar a distancia</h2><p>Envíe este mismo enlace a todos. Cada sesión recibe su código sola.</p><div class="acciones"><b class="parte" id="enlace"></b><button type="button" class="boton claro" id="copiar">Copiar enlace</button></div></section>
+  <section class="tarjeta bloque no-imprimir"><h2>Invitar a distancia</h2><p>Envíe este mismo enlace a todos. Cada sesión recibe su código sola y detecta si es celular o computador. Pida a la mitad que lo abra en un computador con cámara.</p><div class="acciones"><b class="parte" id="enlace"></b><button type="button" class="boton claro" id="copiar">Copiar enlace</button></div></section>
   <div class="tarjeta bloque acciones no-imprimir"><button type="button" class="boton" id="pdf">Generar reporte</button><button type="button" class="boton claro" id="csv">Descargar tareas</button><button type="button" class="boton claro" id="csv-err">Descargar errores</button></div>
 </div>
 </main>

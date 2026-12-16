@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orden, tareas, PROPUESTAS, COLUMNAS, RURAL, validar, sugerirCorreo, celular, municipio, tipoVia, interpretarDireccion, clasificar, aCSV, resumen, frecuencias, escaneo, decidir, azar, leerCodigo, leerMRZ, leerFrente, leerImpreso, unirLectura, referencias, error, valor, MUNICIPIOS, DECISIONES, buscarMunicipio, bloques, practica, mezcla, CODIGO, codigoNuevo } from './logica.js';
+import { orden, tareas, PROPUESTAS, COLUMNAS, RURAL, validar, sugerirCorreo, celular, municipio, tipoVia, interpretarDireccion, clasificar, aCSV, resumen, frecuencias, escaneo, decidir, azar, leerCodigo, leerMRZ, leerFrente, leerImpreso, unirLectura, referencias, error, valor, MUNICIPIOS, DECISIONES, buscarMunicipio, bloques, practica, mezcla, CODIGO, codigoNuevo, equipos, mejorEquipo, causa } from './logica.js';
 import { limpiar } from './servidor/index.js';
 
 const HOY = new Date(2026, 11, 16);
@@ -142,4 +142,11 @@ test('mide por bloque y por propuesta', () => {
   const g = (p, c, dd) => mezcla([{ id: 'pasos', gana: p }, { id: 'correo', gana: c }, { id: 'direccion', gana: dd }]);
   assert.equal(g('Una página', 'Una vez', 'Campo abierto'), 'A'); assert.equal(g('Una página', 'Dos veces', 'Campo abierto'), null); assert.equal(g('Una página', null, 'Casillas'), undefined);
   assert.deepEqual(practica([f('a', 'Ana', 'B', { posicion: 3, s_neto: 50 }), f('a', 'Ana', 'A', { posicion: 2, s_neto: 90 })]), [90, 50, null, null]);
+});
+test('celular o computador: éxito con la cámara, fallas y causa', () => {
+  const f = (sesion, dispositivo, mas) => fila({ sesion, dispositivo, propuesta: 'A', metodo: 'escanear', via_lectura: 'código de barras', fallos_lectura: 0, s_documento: 20, s_neto: 60, resolucion: '1280x720', esc_enfoque: 2, ...mas });
+  const E = equipos([f('a', 'celular'), f('b', 'celular'), f('c', 'computador', { fallos_lectura: 1, fallas_escaneo: 'Reverso: imagen borrosa', facil_escaneo: 3 }), f('d', 'computador', { metodo: 'imagenes', fallos_lectura: 1, fallas_escaneo: 'Cámara: permiso negado|Reverso: imagen borrosa' })]);
+  assert.deepEqual([E[0].primera, E[0].logro, E[1].primera, E[1].logro], [100, 100, 0, 50]); assert.deepEqual(E[1].fallas, [['Reverso: imagen borrosa', 2], ['Cámara: permiso negado', 1]]); assert.equal(E[1].facil, 3);
+  assert.deepEqual(mejorEquipo(E), { gana: 'celular', razon: 'primera', faltan: true }); assert.equal(mejorEquipo(equipos([f('a', 'celular')])), null); assert.equal(mejorEquipo(equipos([f('a', 'celular'), f('b', 'computador', { s_documento: 40 })])).razon, 'tiempo');
+  assert.equal(causa({ enfoque: 3000, luz: 900 }, '1920x1080'), 'imagen borrosa'); assert.equal(causa({ encuadre: 9000 }, '1280x720'), 'cámara de baja resolución'); assert.equal(causa({}, '2160x3840'), 'sin causa clara');
 });

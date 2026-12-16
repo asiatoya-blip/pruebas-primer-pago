@@ -1,5 +1,5 @@
-import { PROPUESTAS, CAMPOS, META, BLOQUES, mediana, resumen, frecuencias, eventos, escaneo, decidir, bloques, practica, mezcla, aCSV } from './logica.js?v=20261216c';
-import { ENVIO } from './config.js?v=20261216c';
+import { PROPUESTAS, CAMPOS, META, BLOQUES, mediana, resumen, frecuencias, eventos, escaneo, decidir, bloques, practica, mezcla, equipos, mejorEquipo, aCSV } from './logica.js?v=20261216d';
+import { ENVIO } from './config.js?v=20261216d';
 
 const $ = s => document.querySelector(s), GUARDA = 'pruebas-primer-pago-acceso';
 const esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`); // todo texto que llega del servidor pasa por aquí
@@ -26,11 +26,12 @@ async function traer() {
 // El acceso vive en esta pestaña: al cerrarla hay que entrar otra vez. Vence a las 12 horas.
 function olvidar() { token = ''; todas = []; firma = ''; sessionStorage.removeItem(GUARDA); $('#salida').textContent = ''; }
 function pedir(error) { $('#tablero').hidden = $('#salir').hidden = true; $('#entrar').hidden = false; $('#e-clave').textContent = error; $('#vivo').className = ''; $('#vivo').textContent = ''; $('#usuario').focus(); }
-const visibles = () => { const m = $('#f-mod').value, q = $('#f-eq').value; return todas.filter(f => (m ? f.modalidad === m : f.modalidad !== 'ensayo') && (!q || f.dispositivo === q)); };
+const deModalidad = () => { const m = $('#f-mod').value; return todas.filter(f => m ? f.modalidad === m : f.modalidad !== 'ensayo'); }, visibles = () => { const q = $('#f-eq').value; return deModalidad().filter(f => !q || f.dispositivo === q); };
 
 // Barras horizontales: [nombre, valor, texto, detalle, segunda serie]
-function barras(titulo, filas, largo = false) {
-  const max = Math.max(...filas.map(f => f[1] || 0), 0) || 1;
+// `tope` iguala la escala de dos gráficos que se comparan lado a lado.
+function barras(titulo, filas, largo = false, tope = 0) {
+  const max = Math.max(...filas.map(f => f[1] || 0), tope) || 1;
   return `<figure class="grafica${largo ? ' largo' : ''}"><figcaption>${titulo}</figcaption>${filas.map(([n, v, t, d, b]) => `<div class="fila"><div class="nombre">${esc(n)}</div><div class="pista" tabindex="0" data-nota="${esc(d || `${n}: ${t}`)}" aria-label="${esc(d || `${n}: ${t}`)}">${v ? `<i class="${b ? 'b' : ''}" style="--v:${(v / max).toFixed(4)}"></i>` : ''}<span>${t}</span></div></div>`).join('')}</figure>`;
 }
 const tabla = (cab, cuerpo) => `<div class="tabla" tabindex="0" role="region" aria-label="Tabla de datos"><table><thead><tr>${cab.map(c => `<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${cuerpo.map(([a, ...l]) => `<tr><th scope="row">${a}</th>${l.map(x => `<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
@@ -50,10 +51,27 @@ const detalle = h => `<details><summary>Ver en tabla</summary>${h}</details>`;
 const RAZON = { calidad: r => `Menos envíos con datos malos: ${pct(Math.min(r.a.malos, r.b.malos))} frente a ${pct(Math.max(r.a.malos, r.b.malos))}.`, tiempo: r => `Más rápida para ${Math.max(...r.cuenta)} de ${r.personas} personas.`, preferencia: () => 'Mismo tiempo y calidad, pero la prefieren más.', '': () => 'No hay diferencia entre las dos.' };
 const ESTADO = { 'sin datos': () => 'Sin datos todavía', 'faltan personas': r => `Van ${r.personas} de ${META} personas`, clara: () => '✓ Diferencia clara', dudosa: () => 'Puede ser casualidad: sume personas', empate: () => 'Empate: cualquiera sirve' };
 
+const EQ = { celular: 'Celular', computador: 'Computador', tableta: 'Tableta' };
+// Compara los equipos siempre con todos los datos de la modalidad, aunque arriba se filtre uno.
+function seccionEquipos() {
+  const todos = equipos(deModalidad()), m = mejorEquipo(todos), E = todos.filter(e => e.equipo !== 'tableta' || e.escaneos), con = E.filter(e => e.escaneos), de = e => `${EQ[e.equipo]}: ${plural(e.personas, 'persona', 'personas')}, ${plural(e.escaneos, 'escaneo', 'escaneos')}.`;
+  const g = (t, k, txt) => barras(t, E.map((e, i) => [EQ[e.equipo], e[k], txt(e[k]), `${txt(e[k])}. ${de(e)}`, i === 1]));
+  const razon = { primera: e => `lo logra a la primera ${pct(e.primera)} de las veces`, tiempo: e => `toma ${seg(e.tiempo)}`, facil: e => `le ponen ${num(e.facil)} de 7 en facilidad` };
+  const titulo = !con.length ? 'Aún no hay escaneos.' : !m ? `Solo hay datos de ${EQ[con[0].equipo].toLowerCase()}. Falta probar en ${con[0].equipo === 'celular' ? 'computador' : 'celular'}.` : `${m.faltan ? 'Por ahora, es' : 'Es'} ${m.gana ? `más fácil escanear en ${EQ[m.gana].toLowerCase()}` : 'igual de fácil en los dos'}.`;
+  const cual = m?.gana && E.find(e => e.equipo === m.gana), otro = m?.gana && E.find(e => e.equipo !== m.gana);
+  return `<section class="tarjeta bloque"><h2>¿Celular o computador?</h2><p class="grande">${titulo}</p>
+  ${cual ? `<p>En ${EQ[cual.equipo].toLowerCase()} ${razon[m.razon](cual)}; en ${EQ[otro.equipo].toLowerCase()}, ${razon[m.razon](otro).replace(/^(lo logra a la primera|toma|le ponen) /, '')}.</p>` : ''}
+  <p class="ayuda">Meta: ${META} personas en cada equipo. ${E.slice(0, 2).map(e => `${EQ[e.equipo]}: van ${e.personas}.`).join(' ')}</p>
+  ${con.length ? `<div class="pares">${g('Escaneó bien al primer intento', 'primera', pct)}${g('Lo logró, aunque repitiera', 'logro', pct)}${g('Tiempo hasta tener los datos (mediana)', 'tiempo', seg)}${g('El lector entregó un dato malo o incompleto', 'malLeidos', pct)}${g('Facilidad de escanear, de 1 a 7', 'facil', x => x === null ? '–' : num(x))}${g('Tiempo del formulario completo (mediana)', 'total', seg)}</div>
+  ${con.map(e => e.tiempo === null || e.mano === null ? '' : `<p>En ${EQ[e.equipo].toLowerCase()}, escanear ${e.tiempo < e.mano ? `ahorra <b>${seg(e.mano - e.tiempo)}</b> frente a escribir` : `tarda <b>${seg(e.tiempo - e.mano)}</b> más que escribir`}.</p>`).join('')}
+  <div class="pares"><h3>Qué falló al escanear</h3>${con.map(e => e.fallas.length ? barras(EQ[e.equipo], e.fallas.slice(0, 6).map(([n, v]) => [n, v, String(v), `${n}: ${plural(v, 'vez', 'veces')}`, e.equipo === 'computador']), false, Math.max(...con.flatMap(x => x.fallas.map(y => y[1])))) : `<p>${EQ[e.equipo]}: sin fallas registradas.</p>`).join('')}
+  <h3>Qué detuvo a la persona frente a la cámara</h3>${con.map(e => e.estorbos.some(x => x[1]) ? barras(`${EQ[e.equipo]} (segundos por escaneo, promedio)`, e.estorbos.filter(x => x[1] >= .05).sort((a, b) => b[1] - a[1]).map(([n, v]) => [n, v, seg(v), '', e.equipo === 'computador']), false, Math.max(...con.flatMap(x => x.estorbos.map(y => y[1])))) : `<p>${EQ[e.equipo]}: sin medición todavía.</p>`).join('')}</div>
+  ${detalle(tabla(['Cámara usada', 'Equipo', 'Escaneos'], con.flatMap(e => e.camaras.map(([c, n]) => [esc(c), EQ[e.equipo], n]))))}` : ''}</section>`;
+}
 function pintar() {
   const filas = visibles(), curso = filas.filter(f => f.completo === 'en curso'), f = filas.filter(x => x.completo !== 'en curso'), ok = f.filter(x => x.completo === 'sí');
   $('#vivo').textContent = `En vivo. ${personas(f)} personas, ${f.length} tareas. Ahora mismo: ${personas(curso)} en prueba.`;
-  const nueva = JSON.stringify(filas.map(x => [x.sesion, x.posicion, x.recibido, x.completo])); if (nueva === firma) return; firma = nueva;
+  const nueva = JSON.stringify(deModalidad().map(x => [x.sesion, x.posicion, x.recibido, x.completo])); if (nueva === firma) return; firma = nueva;
   const abierto = [...document.querySelectorAll('#salida details')].map(d => d.open);
   const D = decidir(f), listas = D.filter(r => r.personas >= META), q = escaneo(f);
   const med = (l, k) => mediana(l.filter(x => x[k] !== '').map(x => x[k]));
@@ -70,6 +88,7 @@ function pintar() {
   ${menor === Infinity && ensayos ? `<p>Hay ${plural(ensayos, 'ensayo', 'ensayos')}. Para verlos, elija «Solo ensayos» en Modalidad.</p>` : ''}
   <div class="decisiones">${D.map(r => `<div><span class="ayuda">${r.titulo}</span><b>${r.personas ? r.gana || 'Empate' : '–'}</b>${r.personas ? `<span>${RAZON[r.razon](r)}</span>` : ''}<span class="estado ${r.estado}">${ESTADO[r.estado](r)}</span></div>`).join('')}</div>
   ${X === null ? `<p>${listas.length === D.length ? 'Esa mezcla no se ha probado completa. Pruébela' : 'Por ahora, lo mejor de cada bloque forma una mezcla que no es ninguna de las cuatro. Si se mantiene, pruébela'} con 5 personas antes de construirla.</p>` : X && listas.length < D.length ? `<p>Por ahora, lo mejor de cada bloque coincide con la propuesta ${X}.</p>` : ''}</section>
+  ${seccionEquipos()}
   <section class="tarjeta bloque"><h2>Resultado por bloque</h2><div class="pares">${D.map(r => `<h3>${r.titulo}</h3>${dos(r, r.id === 'pasos' ? 'Tiempo de todo el formulario (mediana)' : 'Tiempo (mediana)', 'tiempo', seg, x => `${x.nombre}: ${seg(x.tiempo)}. ${x.n} tareas.`)}${dos(r, r.id === 'documento' ? 'Falló la lectura o hubo avisos' : r.id === 'pasos' ? 'Intentó enviar con datos por corregir' : 'Recibió un aviso de error', 'avisos', pct, x => `${x.nombre}: ${pct(x.avisos)} de ${x.n} tareas.`)}${dos(r, 'Se envió con un dato malo', 'malos', pct, x => `${x.nombre}: ${pct(x.malos)} de ${x.n} tareas.`)}${dos(r, 'Personas que la prefieren', 'votos', String, x => `${x.nombre}: ${plural(x.votos, 'persona', 'personas')}.`)}`).join('')}</div>
   <p>Saltos automáticos: ${saltos}. La persona se devolvió en <b>${saltos ? pct(100 * regresos / saltos) : '–'}</b>${saltos && regresos / saltos > .1 ? ': estorban, conviene quitarlos' : ''}.</p></section>
   <section class="tarjeta bloque"><h2>Resultado por propuesta completa</h2>${apiladas('Tiempo promedio y en qué bloque se va', B)}${puntos('Tiempo de cada persona', full)}${detalle(tabla(['Medida', ...P], [['Tareas', ...R.map(r => r.n)], ['Tiempo total (mediana)', ...R.map(r => seg(r.tiempo))], ...PARTES.map((p, i) => [`${p} (promedio)`, ...B.map(b => seg(b.partes[i] ?? null))]), ['Completadas', ...R.map(r => pct(r.completas))], ['En menos de 2 minutos', ...R.map(r => pct(r.menos2))], ['Avisos por tarea', ...R.map(r => r.avisos === null ? '–' : num(r.avisos))], ['Todos los datos correctos', ...R.map(r => pct(r.perfectos))], ['Facilidad, de 1 a 7', ...R.map(r => r.facilidad === null ? '–' : num(r.facilidad))]]))}
@@ -82,7 +101,7 @@ function pintar() {
   ${barras('Efecto de la práctica: tiempo según el orden en que se llenó (mediana)', ['Primer formulario', 'Segundo', 'Tercero', 'Cuarto'].map((n, i) => [n, K[i], seg(K[i])]), true)}<p class="ayuda">Es normal que baje: la persona ya conoce el formulario. Por eso cada quien recibe las propuestas en distinto orden. El primero es el más parecido a un ciudadano real.</p></section>
   <section class="tarjeta bloque"><h2>Comentarios</h2>${comentarios.length ? comentarios.map(([n, t]) => `<blockquote><p>${esc(t)}</p><footer>${esc(n)}</footer></blockquote>`).join('') : '<p>Aún no hay comentarios.</p>'}</section>
   <section class="tarjeta bloque"><h2>Cada sesión</h2>${orden.length ? '<div class="corta">' + tabla(['Código', 'Fecha', 'Equipo', 'A mano', ...P, 'Datos malos', 'Prefiere'], orden.map(l => { const t = p => { const x = l.find(y => y.propuesta === p); return !x ? '–' : x.completo === 'sí' ? seg(+x.s_neto) : 'No terminó'; }; return [esc(l[0].participante), new Date(l[0].inicio).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }), esc(l[0].dispositivo), t('M'), ...P.map(t), l.reduce((a, x) => a + +(x.datos_malos || 0), 0), D.map(r => esc(de(l, 'prefiere_' + r.id))).filter(Boolean).join(', ') || '–']; })) + '</div>' : '<p>Aún no hay sesiones.</p>'}</section>
-  <section class="tarjeta bloque solo-imprimir"><h2>Cómo leer este reporte</h2><ul class="lista"><li>En cada bloque gana la opción con menos datos malos, si la diferencia es de 10 puntos o más. Si no, la más rápida para más personas. Si empatan, la preferida.</li><li>Se necesitan ${META} personas por bloque. «Diferencia clara» significa que sería raro verla por casualidad (menos de 5 %).</li><li>El lector de cédulas de esta prueba no es el de la entidad: sus tiempos y fallas pueden ser distintos.</li><li>Si alguien escribió mal un dato igual en todas las tareas, la prueba no lo detecta.</li></ul></section>`;
+  <section class="tarjeta bloque solo-imprimir"><h2>Cómo leer este reporte</h2><ul class="lista"><li>En cada bloque gana la opción con menos datos malos, si la diferencia es de 10 puntos o más. Si no, la más rápida para más personas. Si empatan, la preferida.</li><li>Se necesitan ${META} personas por bloque. «Diferencia clara» significa que sería raro verla por casualidad (menos de 5 %).</li><li>Entre celular y computador gana donde más se logra al primer intento, si la diferencia es de 10 puntos o más. Si no, donde toma menos tiempo, y luego donde es más fácil. Son personas distintas en cada equipo.</li><li>La causa de cada falla es la más probable según lo que vio la cámara.</li><li>El lector de cédulas de esta prueba no es el de la entidad: sus tiempos y fallas pueden ser distintos.</li><li>Si alguien escribió mal un dato igual en todas las tareas, la prueba no lo detecta.</li></ul></section>`;
   document.querySelectorAll('#salida details').forEach((d, i) => { d.open = !!abierto[i]; });
 }
 

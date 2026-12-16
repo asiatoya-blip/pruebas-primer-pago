@@ -273,7 +273,14 @@ export function clasificar(escrito, correcto) {
   return x.length < y.length ? 'falta un carácter' : x.length > y.length ? 'sobra un carácter' : 'un carácter cambiado';
 }
 export const CAMPOS = ['numero', 'nombres', 'apellidos', 'fecha', 'lugar', 'celular', 'correo', 'correo2', 'direccion'];
-export const COLUMNAS = ['sesion', 'participante', 'orden', 'inicio', 'propuesta', 'posicion', 'modalidad', 'metodo', 'dispositivo', 'completo', 's_neto', 's_documento', 's_escaneo', 's_lectura', 's_tecleo', 'teclas', 'borrados', 'avisos', 'intentos_fallidos', 'sugerencias', 'sugerencias_usadas', 'saltos', 'regresos', 'correo2_pegado', 'via_abreviada', 'via_lectura', 'fallos_lectura', 'tras_falla', 'camara_fallo', 'captura', 'datos_malos', 'doc_malos', 'cuales_malos', 'correo_bien', 'direccion_bien', 'error_lectura_corregido', 'facilidad', ...['documento', 'pasos', 'correo', 'direccion'].map(x => 'prefiere_' + x), 'comentario', ...CAMPOS.flatMap(c => ['s_' + c, 'borrados_' + c, 'avisos_' + c]), 'errores'];
+// Segundos que cada aviso del escáner tuvo detenida a la persona.
+export const ESTORBOS = [['encuadre', 'Ubicarla en el marco'], ['giro', 'Girarla'], ['enfoque', 'Imagen borrosa'], ['movimiento', 'Movimiento'], ['luz', 'Poca luz'], ['reflejo', 'Reflejo'], ['codigo', 'Leer el código de barras']];
+// Causa más probable de una lectura fallida: el problema que más tiempo estuvo en pantalla o, si no hubo, una cámara de poca resolución.
+export function causa(ms, resolucion) {
+  const [k, t] = ['luz', 'reflejo', 'movimiento', 'enfoque'].map(x => [x, ms[x] || 0]).sort((a, b) => b[1] - a[1])[0];
+  return t > 800 ? ESTORBOS.find(x => x[0] === k)[1].toLowerCase() : Math.min(...resolucion.split('x').map(Number)) < 1080 ? 'cámara de baja resolución' : 'sin causa clara';
+}
+export const COLUMNAS = ['sesion', 'participante', 'orden', 'inicio', 'propuesta', 'posicion', 'modalidad', 'metodo', 'dispositivo', 'completo', 's_neto', 's_documento', 's_escaneo', 's_lectura', 's_tecleo', 'teclas', 'borrados', 'avisos', 'intentos_fallidos', 'sugerencias', 'sugerencias_usadas', 'saltos', 'regresos', 'correo2_pegado', 'via_abreviada', 'via_lectura', 'fallos_lectura', 'tras_falla', 'camara_fallo', 'captura', 'sistema', 'resolucion', 'fallas_escaneo', 'facil_escaneo', ...ESTORBOS.map(x => 'esc_' + x[0]), 'datos_malos', 'doc_malos', 'cuales_malos', 'correo_bien', 'direccion_bien', 'error_lectura_corregido', 'facilidad', ...['documento', 'pasos', 'correo', 'direccion'].map(x => 'prefiere_' + x), 'comentario', ...CAMPOS.flatMap(c => ['s_' + c, 'borrados_' + c, 'avisos_' + c]), 'errores'];
 export const aCSV = filas => '﻿' + [COLUMNAS, ...filas.map(f => COLUMNAS.map(c => f[c] ?? ''))].map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(';')).join('\r\n');
 export const mediana = a => { if (!a.length) return null; const s = a.map(Number).sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 // `errores` guarda "campo~tipo~etapa~segundos" separados por |. Etapa: aviso (lo vio) o quedó (se envió mal).
@@ -355,4 +362,28 @@ export function decidir(filas) {
 export function mezcla(D) {
   const g = id => D.find(r => r.id === id)?.gana, p = g('pasos'), c = g('correo'), d = g('direccion'); if (!p || !c || !d) return undefined;
   return (Object.entries(PROPUESTAS).find(([, x]) => x.pasos === (p === 'Tres pasos') && x.doble === (c === 'Dos veces') && x.abierta === (d === 'Campo abierto')) || [null])[0];
+}
+
+// ---------- Celular o computador ----------
+// «Lo logró» es con la cámara: si terminó adjuntando o escribiendo, el escaneo no le sirvió.
+export function equipos(filas) {
+  return ['celular', 'computador', 'tableta'].map(equipo => {
+    const t = filas.filter(f => f.dispositivo === equipo && f.completo !== 'en curso'), l = t.filter(intento), pct = fn => l.length ? Math.round(100 * l.filter(fn).length / l.length) : null;
+    const logro = f => f.metodo === 'escanear' && !!f.via_lectura, ok = l.filter(f => f.completo === 'sí'), medir = l.filter(f => f.resolucion), cuenta = new Map();
+    l.flatMap(f => (f.fallas_escaneo || '').split('|').filter(Boolean)).forEach(x => cuenta.set(x, (cuenta.get(x) || 0) + 1));
+    const escaneo = mediana(ok.map(f => f.s_documento)), mano = mediana(t.filter(f => f.propuesta === 'M' && f.completo === 'sí').map(f => f.s_documento));
+    return { equipo, personas: new Set(l.map(f => f.sesion)).size, escaneos: l.length, primera: pct(f => logro(f) && +f.fallos_lectura === 0 && !f.fallas_escaneo), logro: pct(logro), tiempo: escaneo, mano, total: mediana(ok.map(f => f.s_neto)),
+      malLeidos: pct(f => /mal leído por el escáner|no lo leyó/.test(f.errores || '')), facil: mediana(t.filter(f => +f.facil_escaneo).map(f => f.facil_escaneo)),
+      fallas: [...cuenta].sort((a, b) => b[1] - a[1]), estorbos: ESTORBOS.map(([k, n]) => [n, promedio(medir.map(f => +f['esc_' + k] || 0))]),
+      camaras: [...medir.reduce((m, f) => m.set(f.resolucion, (m.get(f.resolucion) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]) };
+  });
+}
+// Primero quién lo logra a la primera (10 puntos o más), luego tiempo (10 % o más), luego facilidad.
+export function mejorEquipo(E) {
+  const [a, b] = E, r = (gana, razon) => ({ gana: gana?.equipo || null, razon, faltan: Math.min(a.personas, b.personas) < META });
+  if (!a.escaneos || !b.escaneos) return null;
+  if (Math.abs(a.primera - b.primera) >= 10) return r(a.primera > b.primera ? a : b, 'primera');
+  if (a.tiempo !== null && b.tiempo !== null && Math.abs(a.tiempo - b.tiempo) >= .1 * Math.max(a.tiempo, b.tiempo)) return r(a.tiempo < b.tiempo ? a : b, 'tiempo');
+  if (a.facil !== null && b.facil !== null && a.facil !== b.facil) return r(a.facil > b.facil ? a : b, 'facil');
+  return r(null, '');
 }
