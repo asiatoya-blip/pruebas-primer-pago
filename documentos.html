@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es-CO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Documentos ficticios para imprimir</title>
+<link rel="icon" href="data:,">
+<style>
+body { font:400 11pt/1.4 "Work Sans",system-ui,sans-serif; color:#222; max-width:190mm; margin:8mm auto; padding:0 4mm; }
+h1 { font-size:18pt; margin:0 0 2mm; } h2 { font-size:12pt; margin:0 0 2mm; }
+section { break-inside:avoid; margin-top:7mm; }
+.par { display:flex; flex-wrap:wrap; gap:4mm; }
+.cara { width:85.6mm; height:54mm; box-sizing:border-box; border:1px solid #444; border-radius:3mm; padding:3.5mm 4mm; position:relative; }
+.sello { font-size:7.5pt; font-weight:600; color:#a11; letter-spacing:.02em; }
+dl { margin:2mm 0 0; } dt { font-size:7.5pt; color:#555; } dd { margin:0 0 1.2mm; font-size:11pt; font-weight:600; }
+.barras { position:absolute; left:4mm; right:4mm; bottom:3.5mm; height:9mm; background:repeating-linear-gradient(90deg,#222 0 .5mm,#fff .5mm 1.1mm,#222 1.1mm 2mm,#fff 2mm 2.5mm); print-color-adjust:exact; }
+.foto { position:absolute; right:4mm; top:11mm; width:20mm; height:25mm; border:1px dashed #777; display:grid; place-items:center; font-size:7.5pt; color:#555; }
+button { font:inherit; min-height:44px; padding:0 1.2rem; } @media print { button { display:none; } }
+</style>
+</head>
+<body>
+<h1>Documentos ficticios para la prueba</h1>
+<p>Imprima al 100 %, recorte cada par y péguelo por detrás. Los datos son inventados. Nunca use una cédula real.</p>
+<button type="button" onclick="print()">Imprimir</button>
+<main></main>
+<script type="module">
+import { PERSONAS } from './logica.js';
+const MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const lista = l => `<dl>${l.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`, sello = '<div class="sello">DOCUMENTO DE PRUEBA · SIN VALIDEZ</div>';
+document.querySelector('main').innerHTML = PERSONAS.slice(0, 3).map((p, i) => `<section><h2>Documento de prueba ${i + 1}</h2><div class="par">
+<div class="cara">${sello}${lista([['Número', p.numero.replace(/\B(?=(\d{3})+$)/g, '.')], ['Apellidos', p.apellidos], ['Nombres', p.nombres]])}<div class="foto">Foto</div></div>
+<div class="cara">${sello}${lista([['Fecha de nacimiento', `${p.dia} de ${MES[p.mes - 1]} de ${p.anio}`], ['Lugar de expedición', p.lugar]])}<div class="barras"></div></div></div></section>`).join('');
+</script>
+</body>
+</html>
