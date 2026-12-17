@@ -1,5 +1,5 @@
-import { PROPUESTAS, CAMPOS, META, BLOQUES, mediana, resumen, frecuencias, eventos, escaneo, decidir, bloques, practica, mezcla, equipos, mejorEquipo, metodos, mejorMetodo, grupos, META_MAYORES, SIN_ARCHIVO, aCSV } from './logica.js?v=20261217c';
-import { ENVIO } from './config.js?v=20261217c';
+import { PROPUESTAS, CAMPOS, META, BLOQUES, mediana, resumen, frecuencias, eventos, escaneo, decidir, bloques, practica, mezcla, equipos, mejorEquipo, metodos, mejorMetodo, grupos, META_MAYORES, SIN_ARCHIVO, aCSV } from './logica.js?v=20261217d';
+import { ENVIO } from './config.js?v=20261217d';
 
 const $ = s => document.querySelector(s), GUARDA = 'pruebas-primer-pago-acceso';
 const esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`); // todo texto que llega del servidor pasa por aquí

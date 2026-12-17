@@ -1,7 +1,7 @@
-import { PROPUESTAS, TAREAS, MUNICIPIOS, DOMINIOS, TIPOS_VIA, RURAL, CAMPOS, CAMPOS_DOC, DECISIONES, ESTORBOS, EDADES, AYUDAS, ARCHIVO, SIN_ARCHIVO, METODOS, navegador, causa, codigoNuevo, tareas, validar, celular, cifras, interpretarDireccion, referencias, error } from './logica.js?v=20261217c';
-import { prepararLector, prepararPdf, desdeArchivo, abrirPdf, leerCedula, leerArchivos, leerTexto } from './lector.js?v=20261217c';
-import { escanear } from './escaner.js?v=20261217c';
-import { ENVIO } from './config.js?v=20261217c';
+import { PROPUESTAS, TAREAS, MUNICIPIOS, DOMINIOS, TIPOS_VIA, RURAL, CAMPOS, CAMPOS_DOC, DECISIONES, ESTORBOS, EDADES, AYUDAS, ARCHIVO, SIN_ARCHIVO, METODOS, navegador, causa, codigoNuevo, tareas, validar, celular, cifras, interpretarDireccion, referencias, error } from './logica.js?v=20261217d';
+import { prepararLector, prepararPdf, desdeArchivo, abrirPdf, leerCedula, leerArchivos, leerTexto } from './lector.js?v=20261217d';
+import { escanear } from './escaner.js?v=20261217d';
+import { ENVIO } from './config.js?v=20261217d';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const app = $('#app'), dlg = $('#dialogo'), CLAVE = 'pruebas-primer-pago-v4';
@@ -147,14 +147,13 @@ const AVISO = 'Revise bien que este sea su correo. Allí recibirá las notificac
 
 function formulario() {
   const k = S.cola[S.i], P = PROPUESTAS[k] || TAREAS[k], oculto = P.pasos ? 'hidden' : '', num = n => P.pasos || P.doc ? '' : `<i class="num" data-num="${n}" aria-hidden="true">${n}</i>`;
-  T = { k, P, t0: ahora(), inicio: new Date().toISOString(), paso: 1, metodo: '', leyendo: false, leidos: null, trasFalla: '', codigo: null, previo: {}, fuente: '', fallos: 0, escaneo: 0, lectura: 0, doc0: 0, documento: 0, intento: false, camaraFallo: false, captura: '', resolucion: '', cedula: '', ms: {}, ultimoMs: {}, fallasEsc: [], fallasArch: [], color: '', teclas: 0, borra: {}, fallidos: 0, sug: 0, usadas: 0, saltos: 0, regresos: 0, salto: null, pegado: false, via: '', foco: {}, avisos: {}, vistos: {}, eventos: [], correoAceptado: '', direccionAceptada: '', fin: false, soltar() {} };
+  T = { k, P, autoriza: false, t0: ahora(), inicio: new Date().toISOString(), paso: 1, metodo: '', leyendo: false, leidos: null, trasFalla: '', codigo: null, previo: {}, fuente: '', fallos: 0, escaneo: 0, lectura: 0, doc0: 0, documento: 0, intento: false, camaraFallo: false, captura: '', resolucion: '', cedula: '', ms: {}, ultimoMs: {}, fallasEsc: [], fallasArch: [], color: '', teclas: 0, borra: {}, fallidos: 0, sug: 0, usadas: 0, saltos: 0, regresos: 0, salto: null, pegado: false, via: '', foco: {}, avisos: {}, vistos: {}, eventos: [], correoAceptado: '', direccionAceptada: '', fin: false, soltar() {} };
   const VALOR = '$121.000', pie = (b, volver, n) => `<div class="pie-paso"><div class="alerta" id="alerta-${n}" role="alert" hidden></div><div class="acciones">${b}${volver ? `<button type="button" class="enlace" data-ir="${volver}">Volver</button>` : ''}</div></div>`;
   vista('Primer pago de su pasaporte', P.doc ? 'Solo los datos del documento.' : 'Tenga a mano el documento del titular. Todo es obligatorio, salvo lo que dice «opcional».', `
   <div class="plano ${P.doc ? 'solo' : ''}"><form class="tarjeta" id="f" novalidate>
   ${P.pasos ? `<ol class="linea" id="linea" aria-label="Avance del formulario">${['Documento', 'Contacto', 'Pago'].map((t, i) => `<li><button type="button" data-ir="${i + 1}"><i>${i + 1}</i>${t}</button></li>`).join('')}</ol>` : ''}
   <section class="bloque" data-paso="1"><h2>${num(1)}Documento del titular</h2>
-    <div id="captura"><div class="campo" data-campo="autoriza"><label class="casilla"><input type="checkbox" id="autoriza" aria-describedby="e-autoriza"><span>Autorizo el uso de mis datos para este trámite.</span></label><p class="error" id="e-autoriza"></p></div>
-    <div class="campo" data-campo="metodo"><div class="metodos" id="metodo" tabindex="-1">${metodoHTML('escanear', 'Escanear documento', 'Tome fotos de la parte frontal y trasera')}${metodoHTML('imagenes', 'Adjuntar imágenes', 'Seleccione la parte frontal y trasera')}${metodoHTML('pdf', 'Adjuntar PDF', 'Cargar archivo')}</div>
+    <div id="captura"><div class="campo" data-campo="metodo"><div class="metodos" id="metodo" tabindex="-1">${metodoHTML('escanear', 'Escanear documento', 'Tome fotos de la parte frontal y trasera')}${metodoHTML('imagenes', 'Adjuntar imágenes', 'Seleccione la parte frontal y trasera')}${metodoHTML('pdf', 'Adjuntar PDF', 'Cargar archivo')}</div>
       <button type="button" class="enlace" data-m="mano">¿No puede escanear su documento? Escriba sus datos manualmente</button><p class="error" id="e-metodo"></p></div></div>
     <div id="carga"></div><div id="lectura" class="aviso" role="status" hidden></div>
     <div id="datos" hidden><div id="ficha-doc" class="ficha-doc" hidden></div>
@@ -190,16 +189,16 @@ function formulario() {
 }
 
 const TEXTOS = ['numero', 'nombres', 'apellidos', 'dia', 'mes', 'anio', 'lugar', 'celular', 'correo', 'correo2', 'direccion', 'via', 'via1', 'via2', 'placa', 'otra', 'extra'];
-const datos = () => ({ ...Object.fromEntries(TEXTOS.map(i => [i, $('#' + i)?.value ?? ''])), pasaporte: $('[name=pasaporte]:checked')?.value || '', medio: $('[name=medio]:checked')?.value || '', autoriza: $('#autoriza').checked ? 'sí' : '', abierta: !!T.P.abierta, metodo: T.metodo, leyendo: T.leyendo, correoAceptado: T.correoAceptado, direccionAceptada: T.direccionAceptada });
+const datos = () => ({ ...Object.fromEntries(TEXTOS.map(i => [i, $('#' + i)?.value ?? ''])), pasaporte: $('[name=pasaporte]:checked')?.value || '', medio: $('[name=medio]:checked')?.value || '', abierta: !!T.P.abierta, metodo: T.metodo, leyendo: T.leyendo, correoAceptado: T.correoAceptado, direccionAceptada: T.direccionAceptada });
 const DE = { dia: 'fecha', mes: 'fecha', anio: 'fecha', via: 'direccion', via1: 'direccion', via2: 'direccion', placa: 'direccion', otra: 'direccion', extra: 'direccion' };
-const PASO = { 1: ['autoriza', 'metodo', 'numero', 'nombres', 'apellidos', 'fecha', 'lugar'], 2: ['celular', 'correo', 'correo2', 'direccion'], 3: ['pasaporte'] };
-const NOMBRE = { autoriza: 'autorización', metodo: 'documento', numero: 'número', nombres: 'nombres', apellidos: 'apellidos', fecha: 'nacimiento', lugar: 'expedición', celular: 'celular', correo: 'correo', correo2: 'confirmación del correo', direccion: 'dirección', pasaporte: 'pasaporte' };
+const PASO = { 1: ['metodo', 'numero', 'nombres', 'apellidos', 'fecha', 'lugar'], 2: ['celular', 'correo', 'correo2', 'direccion'], 3: ['pasaporte'] };
+const NOMBRE = { metodo: 'documento', numero: 'número', nombres: 'nombres', apellidos: 'apellidos', fecha: 'nacimiento', lugar: 'expedición', celular: 'celular', correo: 'correo', correo2: 'confirmación del correo', direccion: 'dirección', pasaporte: 'pasaporte' };
 const controles = c => c === 'direccion' && T.P.abierta ? [c] : Object.keys(DE).filter(i => DE[i] === c).concat(Object.values(DE).includes(c) ? [] : c);
 
 // Valida un campo, pinta el aviso y lo cuenta una vez mientras no cambie su mensaje. Devuelve true si está bien.
 function mostrar(c, contar = true) {
   if (c === 'correo2' && !T.P.doble) return true;
-  if (PASO[1].slice(2).includes(c) && $('#datos').hidden) return true;
+  if (PASO[1].slice(1).includes(c) && $('#datos').hidden) return true;
   const d = datos(), r = validar(c, d[c], d), e = $('#e-' + c);
   e.textContent = r?.msg || ''; e.classList.toggle('sugiere', !!(r?.poner || r?.opciones)); $(`[data-campo="${c}"]`).classList.toggle('bien', !r);
   controles(c).forEach(i => { const x = $('#' + i); if (r && i !== 'extra' && x.matches('input:not([type=checkbox]),select')) x.setAttribute('aria-invalid', 'true'); else x.removeAttribute('aria-invalid'); });
@@ -351,8 +350,8 @@ function conectar(f) {
     refrescar();
     if (tipo.startsWith('insert')) saltoPorCompleto(e.target);
   });
-  f.addEventListener('change', e => { if (e.target.name === 'pasaporte') mostrar('pasaporte'); if (e.target.id === 'autoriza') mostrar('autoriza', false); if (e.target.id === 'via') { const otra = e.target.value === RURAL; $$('#via1,#via2,#placa', f).forEach(x => { x.parentElement.hidden = otra; }); $('#caja-otra').hidden = !otra; if (e.target.value) saltar(e.target, otra ? 'otra' : 'via1'); } });
-  $$('[data-m]', f).forEach(b => { b.onclick = () => metodo(b.dataset.m); });
+  f.addEventListener('change', e => { if (e.target.name === 'pasaporte') mostrar('pasaporte'); if (e.target.id === 'via') { const otra = e.target.value === RURAL; $$('#via1,#via2,#placa', f).forEach(x => { x.parentElement.hidden = otra; }); $('#caja-otra').hidden = !otra; if (e.target.value) saltar(e.target, otra ? 'otra' : 'via1'); } });
+  $$('[data-m]', f).forEach(b => { b.onclick = () => { if (ahora() > pausa) metodo(b.dataset.m); }; });
   $$('[data-ir]', f).forEach(b => { b.onclick = () => ir(+b.dataset.ir); });
   f.onkeydown = e => {
     if (!e.target.matches('[type=text],[type=tel],[type=email]')) return;
@@ -370,12 +369,28 @@ function conectar(f) {
 function marcar(m) { $$('.metodo').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m)); }
 function metodo(m) {
   const no = t => { marcar(T.metodo); $('#e-metodo').textContent = t; };
-  if (!mostrar('autoriza')) { $('#autoriza').focus(); return; }
   if (S.medir && T.P.doc && m !== T.P.metodo && !T.intento) return no({ mano: 'En esta tarea escriba los datos a mano.', imagenes: 'En esta tarea use «Adjuntar imágenes».', pdf: 'En esta tarea use «Adjuntar PDF».' }[T.P.metodo]);
   if (S.medir && !T.P.doc && m !== 'escanear' && !T.intento) return no('Primero escanee su cédula con «Escanear documento».');
+  if (!T.autoriza) return autorizar(m);
   marcar(m); $('#carga').textContent = ''; $('#e-metodo').textContent = ''; T.doc0 ||= ahora();
   if (m === 'mano') { if (T.trasFalla === 'sin resolver') T.trasFalla = 'escribió a mano'; T.metodo = 'mano'; T.leyendo = false; T.leidos = null; T.fuente = ''; $('#lectura').hidden = $('#ficha-doc').hidden = true; $('#datos').hidden = $('#campos').hidden = $('#caja-lugar').hidden = false; mostrar('metodo', false); cerrarCaptura('Usar otra opción'); $('#numero').focus(); refrescar(); return; }
   if (m === 'escanear') camara([0, 1]); else if (m === 'pdf') adjuntarPdf(); else adjuntar();
+}
+// Se pide al tocar una opción y sigue con ella. Como casilla encima de las opciones nadie la veía y devolvía a la persona.
+// pausa: el segundo toque de un doble clic no puede autorizar ni caer en la opción que queda debajo.
+let pausa = 0;
+function autorizar(m) {
+  const F = T, cerrar = v => () => { if (ahora() > pausa) dlg.close(v); };
+  dlg.innerHTML = `<h2 id="dialogo-titulo">¿Autoriza el uso de sus datos?</h2><p>Los usaremos solo para este trámite.</p><div class="acciones"><button type="button" class="boton ancha">Sí, autorizo</button><button type="button" class="enlace">No autorizo</button></div>`;
+  $('.boton', dlg).onclick = cerrar('sí'); $('.enlace', dlg).onclick = cerrar('no');
+  dlg.onclose = () => {
+    pausa = ahora() + 400;
+    if (T !== F || F.fin) return;
+    if (dlg.returnValue === 'sí') { F.autoriza = true; metodo(m); return; }
+    F.avisos.autoriza = (F.avisos.autoriza || 0) + 1; F.eventos.push({ c: 'autoriza', tipo: 'no autorizó', t: ahora() });
+    $('#e-metodo').textContent = 'Sin su autorización no podemos seguir. Si cambia de opinión, elija una opción.';
+  };
+  dlg.returnValue = ''; pausa = ahora() + 400; dlg.showModal();
 }
 async function camara(caras) {
   const F = T, t = ahora(); caras.forEach(i => { F.previo[i] = undefined; });

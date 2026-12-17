@@ -160,7 +160,6 @@ export function validar(campo, v, todo = {}, hoy = new Date()) {
       return c[0] && c.slice(1).every(x => /\d/.test(x)) ? null : falla('dirección incompleta', 'Complete el tipo de vía y los tres números.');
     }
     case 'pasaporte': return t ? null : falla('vacío', 'Elija el pasaporte.');
-    case 'autoriza': return t ? null : falla('vacío', 'Marque la autorización para continuar.');
     case 'metodo': if (todo.leyendo) return falla('espera', 'Espere un momento: aún leemos el documento.'); return t ? null : falla('vacío', 'Escanee el documento, adjúntelo o escriba los datos.');
   }
   return null;
