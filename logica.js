@@ -280,7 +280,7 @@ export function causa(ms, resolucion) {
   const [k, t] = ['luz', 'reflejo', 'movimiento', 'enfoque'].map(x => [x, ms[x] || 0]).sort((a, b) => b[1] - a[1])[0];
   return t > 800 ? ESTORBOS.find(x => x[0] === k)[1].toLowerCase() : Math.min(...resolucion.split('x').map(Number)) < 1080 ? 'cámara de baja resolución' : 'sin causa clara';
 }
-export const COLUMNAS = ['sesion', 'participante', 'orden', 'inicio', 'propuesta', 'posicion', 'modalidad', 'metodo', 'dispositivo', 'completo', 's_neto', 's_documento', 's_escaneo', 's_lectura', 's_tecleo', 'teclas', 'borrados', 'avisos', 'intentos_fallidos', 'sugerencias', 'sugerencias_usadas', 'saltos', 'regresos', 'correo2_pegado', 'via_abreviada', 'via_lectura', 'fallos_lectura', 'tras_falla', 'camara_fallo', 'captura', 'sistema', 'resolucion', 'fallas_escaneo', 'facil_escaneo', ...ESTORBOS.map(x => 'esc_' + x[0]), 'datos_malos', 'doc_malos', 'cuales_malos', 'correo_bien', 'direccion_bien', 'error_lectura_corregido', 'facilidad', ...['documento', 'pasos', 'correo', 'direccion'].map(x => 'prefiere_' + x), 'comentario', ...CAMPOS.flatMap(c => ['s_' + c, 'borrados_' + c, 'avisos_' + c]), 'errores'];
+export const COLUMNAS = ['sesion', 'participante', 'orden', 'inicio', 'propuesta', 'posicion', 'modalidad', 'metodo', 'dispositivo', 'completo', 's_neto', 's_documento', 's_escaneo', 's_lectura', 's_tecleo', 'teclas', 'borrados', 'avisos', 'intentos_fallidos', 'sugerencias', 'sugerencias_usadas', 'saltos', 'regresos', 'correo2_pegado', 'via_abreviada', 'via_lectura', 'fallos_lectura', 'tras_falla', 'camara_fallo', 'captura', 'sistema', 'resolucion', 'fallas_escaneo', 'facil_escaneo', 'edad', 'ayuda', 'cedula', 'navegador', 'letra', ...ESTORBOS.map(x => 'esc_' + x[0]), 'datos_malos', 'doc_malos', 'cuales_malos', 'correo_bien', 'direccion_bien', 'error_lectura_corregido', 'facilidad', ...['documento', 'pasos', 'correo', 'direccion'].map(x => 'prefiere_' + x), 'comentario', ...CAMPOS.flatMap(c => ['s_' + c, 'borrados_' + c, 'avisos_' + c]), 'errores'];
 export const aCSV = filas => '﻿' + [COLUMNAS, ...filas.map(f => COLUMNAS.map(c => f[c] ?? ''))].map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(';')).join('\r\n');
 export const mediana = a => { if (!a.length) return null; const s = a.map(Number).sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 // `errores` guarda "campo~tipo~etapa~segundos" separados por |. Etapa: aviso (lo vio) o quedó (se envió mal).
@@ -364,16 +364,45 @@ export function mezcla(D) {
   return (Object.entries(PROPUESTAS).find(([, x]) => x.pasos === (p === 'Tres pasos') && x.doble === (c === 'Dos veces') && x.abierta === (d === 'Campo abierto')) || [null])[0];
 }
 
+// ---------- Quién hizo la prueba ----------
+export const EDADES = ['18 a 29', '30 a 44', '45 a 59', '60 o más', 'Prefiero no decir'], AYUDAS = ['Sin ayuda', 'A veces con ayuda', 'Casi siempre con ayuda'];
+// Algunas aplicaciones abren los enlaces dentro de ellas y pueden bloquear la cámara: no es una falla del escáner.
+export function navegador(ua) {
+  const es = [[/FBAN|FBAV|FB_IAB/, 'Dentro de Facebook'], [/Instagram/, 'Dentro de Instagram'], [/BytedanceWebview|musical_ly|TikTok/i, 'Dentro de TikTok'], [/GSA\//, 'Dentro de Google'], [/; wv\)/, 'Dentro de otra aplicación'], [/Edg(e|A|iOS)?\//, 'Edge'], [/OPR\/|OPiOS|Opera/, 'Opera'], [/SamsungBrowser/, 'Samsung'], [/Firefox|FxiOS/, 'Firefox'], [/Chrome|CriOS/, 'Chrome'], [/Safari\//, 'Safari'], [/iPhone|iPad/, 'Dentro de otra aplicación']].find(([r]) => r.test(ua));
+  return es ? es[1] : 'Otro';
+}
+export const LETRA_GRANDE = 115; // por ciento del tamaño normal
+export const META_MAYORES = 5; // personas de 60 o más: para descubrir problemas, no para sacar porcentajes
+const GRUPOS = [
+  ['edad', 'Edad', ['Menores de 45', '45 o más'], l => ({ '18 a 29': 0, '30 a 44': 0, '45 a 59': 1, '60 o más': 1 })[l.edad]],
+  ['ayuda', 'Cómo hace trámites por internet', AYUDAS, l => AYUDAS.indexOf(l.ayuda)],
+  ['cedula', 'Tipo de cédula', ['Amarilla', 'Digital'], l => ['amarilla', 'digital'].indexOf(l.cedula)],
+  ['letra', 'Tamaño de letra del equipo', ['Normal', 'Ampliada'], l => l.letra ? +(+l.letra >= LETRA_GRANDE) : -1],
+  ['navegador', 'Navegador', ['Navegador del equipo', 'Dentro de otra aplicación'], l => l.navegador ? +l.navegador.startsWith('Dentro') : -1],
+];
+// Cada sesión entra completa en un grupo. El tipo de cédula se conoce si al menos un escaneo lo reconoció.
+export function grupos(filas) {
+  const s = new Map(); filas.forEach(f => s.set(f.sesion, [...(s.get(f.sesion) || []), f]));
+  const sesiones = [...s.values()].map(l => ({ l, dato: Object.fromEntries(GRUPOS.map(([id]) => [id, l.find(f => f[id])?.[id] || ''])) }));
+  return GRUPOS.map(([id, titulo, nombres, cual]) => {
+    const de = i => sesiones.filter(x => { const g = cual(x.dato) ?? -1; return g === i; }), arma = (nombre, x) => ({ nombre, personas: x.length, ...medidas(x.flatMap(y => y.l)) });
+    return { id, titulo, grupos: nombres.map((n, i) => arma(n, de(i))), sinDato: de(-1).length };
+  });
+}
+
 // ---------- Celular o computador ----------
 // «Lo logró» es con la cámara: si terminó adjuntando o escribiendo, el escaneo no le sirvió.
+function medidas(t) {
+  const l = t.filter(intento), parte = (x, fn) => x.length ? Math.round(100 * x.filter(fn).length / x.length) : null, pct = fn => parte(l, fn);
+  const logro = f => f.metodo === 'escanear' && !!f.via_lectura, ok = l.filter(f => f.completo === 'sí');
+  return { escaneos: l.length, primera: pct(f => logro(f) && +f.fallos_lectura === 0 && !f.fallas_escaneo), logro: pct(logro), tiempo: mediana(ok.map(f => f.s_documento)), mano: mediana(t.filter(f => f.propuesta === 'M' && f.completo === 'sí').map(f => f.s_documento)), total: mediana(ok.map(f => f.s_neto)),
+    malLeidos: pct(f => /mal leído por el escáner|no lo leyó/.test(f.errores || '')), facil: mediana(t.filter(f => +f.facil_escaneo).map(f => f.facil_escaneo)), malos: parte(ok.filter(f => f.datos_malos !== ''), f => +f.datos_malos > 0), sinTerminar: t.filter(f => f.completo === 'no').length };
+}
 export function equipos(filas) {
   return ['celular', 'computador', 'tableta'].map(equipo => {
-    const t = filas.filter(f => f.dispositivo === equipo && f.completo !== 'en curso'), l = t.filter(intento), pct = fn => l.length ? Math.round(100 * l.filter(fn).length / l.length) : null;
-    const logro = f => f.metodo === 'escanear' && !!f.via_lectura, ok = l.filter(f => f.completo === 'sí'), medir = l.filter(f => f.resolucion), cuenta = new Map();
+    const t = filas.filter(f => f.dispositivo === equipo && f.completo !== 'en curso'), l = t.filter(intento), medir = l.filter(f => f.resolucion), cuenta = new Map();
     l.flatMap(f => (f.fallas_escaneo || '').split('|').filter(Boolean)).forEach(x => cuenta.set(x, (cuenta.get(x) || 0) + 1));
-    const escaneo = mediana(ok.map(f => f.s_documento)), mano = mediana(t.filter(f => f.propuesta === 'M' && f.completo === 'sí').map(f => f.s_documento));
-    return { equipo, personas: new Set(l.map(f => f.sesion)).size, escaneos: l.length, primera: pct(f => logro(f) && +f.fallos_lectura === 0 && !f.fallas_escaneo), logro: pct(logro), tiempo: escaneo, mano, total: mediana(ok.map(f => f.s_neto)),
-      malLeidos: pct(f => /mal leído por el escáner|no lo leyó/.test(f.errores || '')), facil: mediana(t.filter(f => +f.facil_escaneo).map(f => f.facil_escaneo)),
+    return { equipo, personas: new Set(l.map(f => f.sesion)).size, ...medidas(t),
       fallas: [...cuenta].sort((a, b) => b[1] - a[1]), estorbos: ESTORBOS.map(([k, n]) => [n, promedio(medir.map(f => +f['esc_' + k] || 0))]),
       camaras: [...medir.reduce((m, f) => m.set(f.resolucion, (m.get(f.resolucion) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]) };
   });

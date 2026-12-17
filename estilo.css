@@ -171,6 +171,7 @@ a.boton { display:inline-flex; align-items:center; text-decoration:none; }
 .opciones { display:grid; grid-template-columns:1fr 1fr; gap:.75rem; }
 .opcion { display:flex; gap:.75rem; align-items:flex-start; border:1px solid var(--borde); border-radius:8px; padding:.875rem 1rem; cursor:pointer; overflow-wrap:anywhere; } .campo > .opcion + .opcion { margin-top:.125rem; }
 .opcion:hover { border-color:var(--azul); } .opcion:has(:checked) { border-color:var(--azul); box-shadow:0 0 0 1px var(--azul); background:var(--celeste-2); } .opcion:has(:focus-visible) { outline:3px solid var(--azul); outline-offset:2px; }
+.pila-op { display:grid; gap:.5rem; } .pila-op .opcion { align-items:center; }
 .opcion > span { flex:1; } .opcion svg { display:block; width:100%; max-width:150px; margin-bottom:.5rem; }
 .codigo { font:600 2rem/1.2 Montserrat,sans-serif; letter-spacing:.06em; color:var(--marino); }
 .parte { overflow-wrap:anywhere; font-weight:600; }

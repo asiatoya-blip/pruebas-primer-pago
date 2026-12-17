@@ -53,6 +53,8 @@ El tablero calcula cuántas lecturas de cada 100 pueden fallar antes de que esca
 
 Compara **celular y computador**: éxito al primer intento, tiempo, datos mal leídos, facilidad, qué falló y qué detuvo a la persona frente a la cámara. El equipo se detecta solo. Meta: 12 personas en cada uno. Gana donde más se logra a la primera; si empatan, donde toma menos tiempo, y luego donde es más fácil.
 
+«¿Le sirve a todo el mundo?» compara por edad, costumbre de hacer trámites, tipo de cédula, tamaño de letra y navegador. Busque al menos 5 personas de 60 años o más. Con grupos pequeños sirve para descubrir problemas, no para comparar.
+
 Mide los formularios de dos formas:
 
 - **Por bloque** (documento, correo, dirección y páginas): qué opción gana en cada parte.
@@ -102,6 +104,10 @@ Nunca se guardan las fotos, los datos del formulario, el nombre ni la dirección
 | `dispositivo`, `sistema`, `resolucion` | Celular, computador o tableta; sistema; y tamaño de la imagen de la cámara |
 | `fallas_escaneo` | Cada falla: lado que no se leyó y causa más probable, cámara que no abrió y por qué, o escaneo cancelado |
 | `esc_<causa>` | Segundos que cada aviso del escáner tuvo detenida a la persona |
+| `edad`, `ayuda` | Grupo de edad y cómo hace sus trámites por internet. Se preguntan después de la autorización y antes de las tareas, fuera del tiempo medido |
+| `cedula` | Amarilla o digital, según lo que leyó el escáner o lo que tocó la persona. Vacío si no se supo |
+| `navegador` | Navegador, o si la página se abrió dentro de otra aplicación, que puede bloquear la cámara |
+| `letra` | Tamaño de letra del equipo, en por ciento. Desde 115 se cuenta como ampliada. Si el navegador no lo informa, queda en 100 |
 | `facil_escaneo` | Qué tan fácil fue escanear en ese equipo, de 1 a 7 |
 | `prefiere_<bloque>`, `comentario` | Respuestas de la última pantalla |
 | `datos_malos`, `cuales_malos` | Datos enviados que no coinciden con la referencia |

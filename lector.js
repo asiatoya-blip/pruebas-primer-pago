@@ -1,6 +1,6 @@
 // Lee la cédula en el mismo equipo, con librerías servidas desde este sitio.
 // Ni la foto ni los datos salen de aquí: la política de seguridad de index.html impide enviarlos a otro lugar.
-import { leerImpreso, unirLectura } from './logica.js?v=20261216e';
+import { leerImpreso, unirLectura } from './logica.js?v=20261217a';
 
 const DE = r => new URL(r, import.meta.url).href;
 let texto = null, barras = null;
@@ -10,7 +10,7 @@ export function prepararLector() {
     .then(m => (m.createWorker || m.default.createWorker)('spa', 1, { workerPath: DE('lib/tesseract/worker.min.js'), corePath: DE('lib/tesseract'), langPath: DE('lib/tesseract'), workerBlobURL: false }))
     .catch(e => { texto = null; throw e; });
   barras ??= new Promise((bien, mal) => {
-    const w = new Worker(DE('barras.js?v=20261216e'), { type: 'module' }), espera = new Map(); let n = 0;
+    const w = new Worker(DE('barras.js?v=20261217a'), { type: 'module' }), espera = new Map(); let n = 0;
     w.onerror = mal;
     w.onmessage = ({ data: d }) => { if ('listo' in d) { if (d.listo) bien(imagen => new Promise(x => { espera.set(++n, x); w.postMessage({ id: n, imagen }, [imagen.data.buffer]); })); else mal(); } else { espera.get(d.id)?.(d.datos); espera.delete(d.id); } };
   }).catch(e => { barras = null; throw e; });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orden, tareas, PROPUESTAS, COLUMNAS, RURAL, validar, sugerirCorreo, celular, municipio, tipoVia, interpretarDireccion, clasificar, aCSV, resumen, frecuencias, escaneo, decidir, azar, leerCodigo, leerMRZ, leerFrente, leerImpreso, unirLectura, referencias, error, valor, MUNICIPIOS, DECISIONES, buscarMunicipio, bloques, practica, mezcla, CODIGO, codigoNuevo, equipos, mejorEquipo, causa } from './logica.js';
+import { orden, tareas, PROPUESTAS, COLUMNAS, RURAL, validar, sugerirCorreo, celular, municipio, tipoVia, interpretarDireccion, clasificar, aCSV, resumen, frecuencias, escaneo, decidir, azar, leerCodigo, leerMRZ, leerFrente, leerImpreso, unirLectura, referencias, error, valor, MUNICIPIOS, DECISIONES, buscarMunicipio, bloques, practica, mezcla, CODIGO, codigoNuevo, equipos, mejorEquipo, causa, grupos, navegador } from './logica.js';
 import { limpiar } from './servidor/index.js';
 
 const HOY = new Date(2026, 11, 16);
@@ -149,4 +149,14 @@ test('celular o computador: éxito con la cámara, fallas y causa', () => {
   assert.deepEqual([E[0].primera, E[0].logro, E[1].primera, E[1].logro], [100, 100, 0, 50]); assert.deepEqual(E[1].fallas, [['Reverso: imagen borrosa', 2], ['Cámara: permiso negado', 1]]); assert.equal(E[1].facil, 3);
   assert.deepEqual(mejorEquipo(E), { gana: 'celular', razon: 'primera', faltan: true }); assert.equal(mejorEquipo(equipos([f('a', 'celular')])), null); assert.equal(mejorEquipo(equipos([f('a', 'celular'), f('b', 'computador', { s_documento: 40 })])).razon, 'tiempo');
   assert.equal(causa({ enfoque: 3000, luz: 900 }, '1920x1080'), 'imagen borrosa'); assert.equal(causa({ encuadre: 9000 }, '1280x720'), 'cámara de baja resolución'); assert.equal(causa({}, '2160x3840'), 'sin causa clara');
+});
+test('grupos de personas: cada sesión entra completa y lo anterior queda sin dato', () => {
+  const f = (sesion, mas) => fila({ sesion, propuesta: 'A', metodo: 'escanear', via_lectura: 'MRZ', fallos_lectura: 0, s_documento: 20, s_neto: 60, datos_malos: 0, ...mas });
+  const G = Object.fromEntries(grupos([f('a', { edad: '18 a 29', letra: 100, navegador: 'Chrome' }), f('a', { edad: '18 a 29', cedula: 'digital', s_neto: 80 }), f('a', { propuesta: 'M', edad: '18 a 29', fallos_lectura: '' }), f('b', { edad: '60 o más', letra: 130, navegador: 'Dentro de Facebook', fallos_lectura: 1, datos_malos: 2 }), f('c', { edad: 'Prefiero no decir' }), f('d', {})]).map(g => [g.id, g]));
+  assert.deepEqual(G.edad.grupos.map(x => [x.personas, x.primera, x.total, x.malos]), [[1, 100, 70, 0], [1, 0, 60, 100]]); assert.equal(G.edad.sinDato, 2);
+  assert.deepEqual([G.cedula.grupos[1].personas, G.cedula.grupos[1].escaneos, G.cedula.sinDato], [1, 2, 3]); assert.deepEqual(G.letra.grupos.map(x => x.personas), [1, 1]); assert.deepEqual(G.navegador.grupos.map(x => x.personas), [1, 1]); assert.equal(G.ayuda.sinDato, 4);
+});
+test('navegador: distingue si la página se abrió dentro de otra aplicación', () => {
+  const ios = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)', an = 'Mozilla/5.0 (Linux; Android 14; SM-A155M', ch = ' AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36';
+  for (const [ua, n] of [[ios + ' Version/18.0 Mobile/15E148 Safari/604.1', 'Safari'], [ios + ' CriOS/140.0 Mobile/15E148 Safari/604.1', 'Chrome'], [ios + ' Mobile/15E148', 'Dentro de otra aplicación'], [ios + ' Mobile/15E148 Instagram 300.0', 'Dentro de Instagram'], [an + '; wv)' + ch + ' [FB_IAB/FB4A;]', 'Dentro de Facebook'], [an + '; wv)' + ch, 'Dentro de otra aplicación'], [an + ')' + ch, 'Chrome'], [an + ') SamsungBrowser/25.0 Chrome/121.0', 'Samsung'], ['Mozilla/5.0 (Windows NT 10.0) Chrome/140.0 Safari/537.36 Edg/140.0', 'Edge'], ['', 'Otro']]) assert.equal(navegador(ua), n);
 });
