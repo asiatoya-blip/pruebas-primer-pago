@@ -49,7 +49,7 @@ El lector es de uso libre (ZXing y Tesseract). **No es el de la entidad.**
 - La política de seguridad de la página solo permite comunicarse con este sitio, las fuentes de Google y el receptor de resultados. El receptor rechaza cualquier columna desconocida.
 - Del código de barras solo se usa el texto. Las plantillas de huella que contiene se descartan sin leerlas.
 - La persona autoriza antes de usar su cédula, y puede seguir sin ella.
-- En el formulario, la autorización se pide al tocar una opción y sigue con ella. Hasta el 17 de diciembre de 2026 era una casilla encima de las opciones: hizo tropezar a 4 de 7 sesiones. Si alguien no autoriza, queda en `errores` como `autoriza~no autorizó`.
+- En el formulario, la autorización se pide al tocar una opción y sigue con ella. Hasta el 17 de diciembre de 2026 era una casilla encima de las opciones: hizo tropezar a 4 de las 7 sesiones en computador. Si alguien no autoriza, queda en `errores` como `autoriza~no autorizó`.
 - Jurídica debe revisar el texto de autorización antes de una prueba amplia (Ley 1581 de 2012).
 
 El tablero calcula cuántas lecturas de cada 100 pueden fallar antes de que escanear deje de ahorrar tiempo, y lo compara con las que fallaron en la prueba.
