@@ -1,5 +1,5 @@
-import { PROPUESTAS, CAMPOS, META, BLOQUES, mediana, resumen, frecuencias, eventos, escaneo, decidir, bloques, practica, mezcla, equipos, mejorEquipo, metodos, mejorMetodo, grupos, META_MAYORES, SIN_ARCHIVO, aCSV } from './logica.js?v=20261217d';
-import { ENVIO } from './config.js?v=20261217d';
+import { PROPUESTAS, CAMPOS, META, BLOQUES, mediana, resumen, frecuencias, eventos, escaneo, decidir, bloques, practica, mezcla, equipos, mejorEquipo, metodos, mejorMetodo, grupos, META_MAYORES, SIN_ARCHIVO, aCSV } from './logica.js?v=20261217e';
+import { ENVIO } from './config.js?v=20261217e';
 
 const $ = s => document.querySelector(s), GUARDA = 'pruebas-primer-pago-acceso';
 const esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`); // todo texto que llega del servidor pasa por aquí
@@ -68,6 +68,9 @@ function seccionEquipos() {
   <h3>Qué detuvo a la persona frente a la cámara</h3>${con.map(e => e.estorbos.some(x => x[1]) ? barras(`${EQ[e.equipo]} (segundos por escaneo, promedio)`, e.estorbos.filter(x => x[1] >= .05).sort((a, b) => b[1] - a[1]).map(([n, v]) => [n, v, seg(v), '', e.equipo === 'computador']), false, Math.max(...con.flatMap(x => x.estorbos.map(y => y[1])))) : `<p>${EQ[e.equipo]}: sin medición todavía.</p>`).join('')}</div>
   ${detalle(tabla(['Cámara usada', 'Equipo', 'Escaneos'], con.flatMap(e => e.camaras.map(([c, n]) => [esc(c), EQ[e.equipo], n]))))}` : ''}</section>`;
 }
+// En computador los formularios A–D dejan elegir cómo dar la cédula: se cuenta con qué terminó cada uno.
+const eleccion = e => { const l = deModalidad().filter(f => f.dispositivo === e && PROPUESTAS[f.propuesta] && f.completo === 'sí' && f.eleccion_libre === 'sí'), c = ['escanear', 'imagenes', 'pdf', 'mano'].map(m => l.filter(f => f.metodo === m).length);
+  return e !== 'computador' || !l.length ? '' : `<p>Cuando pudieron elegir, ${plural(l.length, 'formulario', 'formularios')} se terminaron así: cámara ${c[0]}, fotos ${c[1]}, PDF ${c[2]} y a mano ${c[3]}.</p>`; };
 // Cada equipo por aparte: lo que sirve en el celular puede no servir en el computador.
 function seccionMetodos() {
   const E = ['computador', 'celular', 'tableta'].map(e => [e, metodos(deModalidad().filter(f => f.dispositivo === e))]).filter(([, M]) => M.some(m => m.n || m.archivo.some(Boolean)));
@@ -76,9 +79,9 @@ function seccionMetodos() {
   const titular = ([e, M]) => { const x = mejorMetodo(M); return !x ? '' : `<p>En ${EQ[e].toLowerCase()}: ${x.comparadas < 2 ? `solo se ha probado ${cual[x.nombre]}; lo logra a la primera ${pct(x.primera)}` : x.primera === 0 ? 'nadie lo ha logrado a la primera con cámara, fotos ni PDF' : `${x.faltan ? 'por ahora funciona' : 'funciona'} mejor <b>${cual[x.nombre]}</b>: ${pct(x.primera)} a la primera`}.</p>`; };
   return `<section class="tarjeta bloque" id="metodos"><h2>¿Cámara, fotos, PDF o a mano?</h2>${!E.some(([, M]) => archivos(M)) ? '<p>Aún no hay datos de fotos ni de PDF. Estas tareas se agregaron el 17 de diciembre de 2026.</p>' : ''}${E.map(titular).join('')}
   ${E.length ? `<p class="ayuda">Meta: ${META} personas por cada forma y equipo. El tiempo no incluye buscar ni preparar el archivo.</p>` : ''}
-  ${E.map(([e, M]) => `<div class="pares"><h3>${EQ[e]}</h3>${g(M, 'Lo logró al primer intento', 'primera', pct, 100)}${g(M, 'Tiempo hasta tener los datos (mediana)', 'tiempo', seg)}${g(M, 'Se envió con un dato malo', 'malos', pct, 100)}${g(M, 'Personas que la prefieren', 'votos', String)}</div>
+  ${E.map(([e, M]) => `<div class="pares"><h3>${EQ[e]}</h3>${g(M, 'Lo logró al primer intento', 'primera', pct, 100)}${g(M, 'Tiempo hasta tener los datos (mediana)', 'tiempo', seg)}${g(M, 'Se envió con un dato malo', 'malos', pct, 100)}${M[0].ordenaron ? g(M, `Puesto promedio al ordenarlas (1 = la mejor; ${plural(M[0].ordenaron, 'persona', 'personas')})`, 'puesto', x => x === null ? '–' : num(x), 4) : g(M, 'Personas que la prefieren', 'votos', String)}${eleccion(e)}</div>
   ${M.slice(1, 3).filter(m => m.archivo.some(Boolean)).map(m => { const [ya, hizo, no] = m.archivo; return `<p><b>${m.nombre}:</b> de ${plural(ya + hizo + no, 'persona', 'personas')}, ${ya} ya ${ya === 1 ? 'tenía' : 'tenían'} el archivo, ${hizo} lo ${hizo === 1 ? 'preparó' : 'prepararon'} para la prueba y ${no} no lo ${no === 1 ? 'tenía' : 'tenían'}.${m.color[0][0] + m.color[1][0] ? ` Se leyeron: ${m.color.map(([n, v], i) => n ? `${['a color', 'en blanco y negro'][i]}, ${pct(v)} de ${n}` : '').filter(Boolean).join('; ')}.` : ''}</p>`; }).join('')}
-  ${detalle(tabla([EQ[e], ...M.map(m => m.nombre)], [['Personas', ...M.map(m => m.personas)], ['Intentos', ...M.map(m => m.n)], ['A la primera', ...M.map(m => pct(m.primera))], ['Lo logró, aunque repitiera', ...M.map(m => pct(m.logro))], ['Tiempo', ...M.map(m => seg(m.tiempo))], ['Envíos con datos malos', ...M.map(m => pct(m.malos))], ['Facilidad, de 1 a 7', ...M.map(m => m.facil === null ? '–' : num(m.facil))], ['La prefieren', ...M.map(m => m.votos)], ['Qué falló', ...M.map(m => m.fallas.length ? m.fallas.slice(0, 4).map(([n, v]) => `${esc(n)} (${v})`).join('<br>') : '–')]]))}`).join('')}</section>`;
+  ${detalle(tabla([EQ[e], ...M.map(m => m.nombre)], [['Personas', ...M.map(m => m.personas)], ['Intentos', ...M.map(m => m.n)], ['A la primera', ...M.map(m => pct(m.primera))], ['Lo logró, aunque repitiera', ...M.map(m => pct(m.logro))], ['Tiempo', ...M.map(m => seg(m.tiempo))], ['Envíos con datos malos', ...M.map(m => pct(m.malos))], ['Facilidad, de 1 a 7', ...M.map(m => m.facil === null ? '–' : num(m.facil))], ['La prefieren', ...M.map(m => m.votos)], ['Puesto promedio', ...M.map(m => m.puesto === null ? '–' : num(m.puesto))], ['Qué falló', ...M.map(m => m.fallas.length ? m.fallas.slice(0, 4).map(([n, v]) => `${esc(n)} (${v})`).join('<br>') : '–')]]))}`).join('')}</section>`;
 }
 // Solo se dibujan los grupos con personas. Pocas personas sirven para descubrir problemas, no para comparar.
 function seccionPersonas(f) {

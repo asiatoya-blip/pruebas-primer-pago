@@ -17,7 +17,7 @@ En I y P se pregunta primero si tiene el archivo. Quien no lo tiene se salta la 
 
 Los cuatro formularios comparten el mismo diseño, basado en el Kit UI 9.2 de GOV.CO: lo leído de la cédula aparece como ficha para comparar, y solo se abre lo que falte o se quiera corregir. Solo cambian las tres cosas de la tabla siguiente.
 
-El escaneo es obligatorio en A, B, C y D. Solo se puede adjuntar imágenes o PDF, o escribir, después de intentarlo, como pasaría si falla.
+En celular el escaneo es obligatorio en A, B, C y D: solo se puede adjuntar imágenes o PDF, o escribir, después de intentarlo, como pasaría si falla. En computador, desde el 17 de diciembre de 2026, la persona elige libremente cómo dar los datos, porque escanear con la cámara del computador casi nunca funcionó; queda registrado con qué terminó.
 
 | | Páginas | Correo | Dirección |
 |---|---|---|---|
@@ -122,7 +122,9 @@ Nunca se guardan las fotos, los datos del formulario, el nombre ni la dirección
 | `archivo` | Si ya tenía la foto o el PDF, lo preparó para la prueba o no lo tiene |
 | `archivo_color` | Color o blanco y negro. Los grises cuentan como blanco y negro |
 | `fallas_archivo` | Cada falla con fotos o PDF: clave, formato no compatible o lado que no se leyó |
-| `facil_escaneo` | Qué tan fácil fue escanear en ese equipo, de 1 a 7 |
+| `facil_escaneo` | Qué tan fácil fue escanear en ese equipo, de 1 a 7. Solo se pregunta si usó la cámara |
+| `orden_documento` | Las cuatro formas de dar la cédula, ordenadas por la persona de la mejor a la peor. `prefiere_documento` es la primera |
+| `eleccion_libre` | «sí» si en ese formulario pudo elegir cómo dar la cédula (computador) |
 | `prefiere_<bloque>`, `comentario` | Respuestas de la última pantalla |
 | `datos_malos`, `cuales_malos` | Datos enviados que no coinciden con la referencia |
 | `error_lectura_corregido` | Si la persona corrigió los datos que el lector leyó mal |

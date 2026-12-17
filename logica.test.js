@@ -173,3 +173,9 @@ test('navegador: distingue si la página se abrió dentro de otra aplicación', 
   const ios = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)', an = 'Mozilla/5.0 (Linux; Android 14; SM-A155M', ch = ' AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36';
   for (const [ua, n] of [[ios + ' Version/18.0 Mobile/15E148 Safari/604.1', 'Safari'], [ios + ' CriOS/140.0 Mobile/15E148 Safari/604.1', 'Chrome'], [ios + ' Mobile/15E148', 'Dentro de otra aplicación'], [ios + ' Mobile/15E148 Instagram 300.0', 'Dentro de Instagram'], [an + '; wv)' + ch + ' [FB_IAB/FB4A;]', 'Dentro de Facebook'], [an + '; wv)' + ch, 'Dentro de otra aplicación'], [an + ')' + ch, 'Chrome'], [an + ') SamsungBrowser/25.0 Chrome/121.0', 'Samsung'], ['Mozilla/5.0 (Windows NT 10.0) Chrome/140.0 Safari/537.36 Edg/140.0', 'Edge'], ['', 'Otro']]) assert.equal(navegador(ua), n);
 });
+test('orden de las formas: puesto promedio por persona', () => {
+  const f = (sesion, orden_documento) => fila({ sesion, propuesta: 'M', fallos_lectura: '', orden_documento, prefiere_documento: orden_documento.split(' > ')[0] });
+  const M = metodos([f('a', 'Subir un PDF > Subir fotos > Escribir a mano > Escanear'), f('a', 'Subir un PDF > Subir fotos > Escribir a mano > Escanear'), f('b', 'Subir fotos > Subir un PDF > Escanear > Escribir a mano')]);
+  assert.deepEqual(M.map(m => m.puesto), [3.5, 1.5, 1.5, 3.5]); assert.equal(M[0].ordenaron, 2); assert.equal(M[2].votos, 1);
+  assert.equal(metodos([fila({ sesion: 'c', propuesta: 'M', prefiere_documento: 'Escanear' })])[0].puesto, null);
+});

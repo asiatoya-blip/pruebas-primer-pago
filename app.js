@@ -1,7 +1,7 @@
-import { PROPUESTAS, TAREAS, MUNICIPIOS, DOMINIOS, TIPOS_VIA, RURAL, CAMPOS, CAMPOS_DOC, DECISIONES, ESTORBOS, EDADES, AYUDAS, ARCHIVO, SIN_ARCHIVO, METODOS, navegador, causa, codigoNuevo, tareas, validar, celular, cifras, interpretarDireccion, referencias, error } from './logica.js?v=20261217d';
-import { prepararLector, prepararPdf, desdeArchivo, abrirPdf, leerCedula, leerArchivos, leerTexto } from './lector.js?v=20261217d';
-import { escanear } from './escaner.js?v=20261217d';
-import { ENVIO } from './config.js?v=20261217d';
+import { PROPUESTAS, TAREAS, MUNICIPIOS, DOMINIOS, TIPOS_VIA, RURAL, CAMPOS, CAMPOS_DOC, DECISIONES, ESTORBOS, EDADES, AYUDAS, ARCHIVO, SIN_ARCHIVO, METODOS, navegador, causa, codigoNuevo, tareas, validar, celular, cifras, interpretarDireccion, referencias, error } from './logica.js?v=20261217e';
+import { prepararLector, prepararPdf, desdeArchivo, abrirPdf, leerCedula, leerArchivos, leerTexto } from './lector.js?v=20261217e';
+import { escanear } from './escaner.js?v=20261217e';
+import { ENVIO } from './config.js?v=20261217e';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const app = $('#app'), dlg = $('#dialogo'), CLAVE = 'pruebas-primer-pago-v4';
@@ -55,7 +55,7 @@ function inicio() {
   T = null;
   vista('Ayúdenos a mejorar el pago del pasaporte', 'Probamos el formulario, no a usted. No hay respuestas malas.', `<div class="inicio">
   <section class="tarjeta bloque"><h2>Cómo funciona</h2>
-    <ol class="guia"><li><b>Tenga su cédula a la mano</b><span>La va a escanear con la cámara. Las fotos no salen de este equipo.</span></li><li><b>Si puede, tenga también los archivos</b><span>Una foto de cada lado y un PDF con los dos lados. Sirve una fotocopia en blanco y negro. Si no los tiene, se salta esa parte.</span></li><li><b>Haga siete tareas cortas</b><span>Cuatro formularios y tres formas de dar los datos de su cédula. En total son unos 13 minutos.</span></li><li><b>Díganos qué prefiere</b><span>Al final hay una pantalla corta y un espacio para comentarios.</span></li></ol>
+    <ol class="guia"><li><b>Tenga su cédula a la mano</b><span>${EQUIPO === 'computador' ? 'Puede escanearla con la cámara, subir fotos o un PDF, o escribir los datos.' : 'La va a escanear con la cámara.'} Las fotos no salen de este equipo.</span></li><li><b>Si puede, tenga también los archivos</b><span>Una foto de cada lado y un PDF con los dos lados. Sirve una fotocopia en blanco y negro. Si no los tiene, se salta esa parte.</span></li><li><b>Haga siete tareas cortas</b><span>Cuatro formularios y tres formas de dar los datos de su cédula. En total son unos 13 minutos.</span></li><li><b>Díganos qué prefiere</b><span>Al final hay una pantalla corta y un espacio para comentarios.</span></li></ol>
     <div class="acciones"><button type="button" class="boton grande-b" id="iniciar">Iniciar prueba</button>${LEJOS ? '' : '<button type="button" class="boton claro grande-b" id="ensayo">Hacer un ensayo</button>'}</div>
     <p class="ayuda">No se hace ningún pago ni trámite.${LEJOS ? ' Puede salir cuando quiera.' : ' El ensayo no cuenta en los resultados.'}</p></section>
   ${LEJOS ? '' : `<section class="tarjeta bloque"><div class="titulo-fila"><h2>Los cuatro formularios</h2><a href="panel.html">Ver resultados</a></div><p class="ayuda">Vista previa para el equipo. No guarda datos.</p>
@@ -104,9 +104,9 @@ const FICHA = {
 };
 function ficha() {
   const k = S.cola[S.i]; S.archivo = ''; if (FICHA[k]) { fichaArchivo(k); return; }
-  const mano = !!TAREAS[k];
-  const pasos = mano ? ['Toque <b>«Escriba sus datos manualmente»</b>. Esta vez no escanee.', 'Llene los datos de su cédula.', 'Toque <b>«Terminar»</b>.'] : ['Toque <b>«Escanear documento»</b> y muestre su cédula.', 'Revise sus datos y escriba su celular, correo y dirección reales.', 'Toque <b>«Pagar»</b>. No se cobra nada.'];
-  vista(mano ? 'Escriba los datos de su cédula' : 'Escanee su cédula y pague', 'Hágalo a su ritmo normal.', `<div class="tarjeta angosta"><div class="bloque">${avanceTareas()}
+  const mano = !!TAREAS[k], libre = EQUIPO === 'computador'; // en computador escanear no es obligatorio: se mide qué elige la persona
+  const pasos = mano ? ['Toque <b>«Escriba sus datos manualmente»</b>. Esta vez no escanee.', 'Llene los datos de su cédula.', 'Toque <b>«Terminar»</b>.'] : [libre ? 'Dé los datos de su cédula como prefiera: escanear, subir fotos o un PDF, o escribirlos.' : 'Toque <b>«Escanear documento»</b> y muestre su cédula.', 'Revise sus datos y escriba su celular, correo y dirección reales.', 'Toque <b>«Pagar»</b>. No se cobra nada.'];
+  vista(mano ? 'Escriba los datos de su cédula' : libre ? 'Dé los datos de su cédula y pague' : 'Escanee su cédula y pague', 'Hágalo a su ritmo normal.', `<div class="tarjeta angosta"><div class="bloque">${avanceTareas()}
     <ol class="guia">${pasos.map(x => `<li><span>${x}</span></li>`).join('')}</ol><button class="boton ancha" id="ya" disabled>Preparando el escáner…</button><p class="ayuda">El tiempo empieza al tocar el botón.</p></div></div>`);
   // El lector se descarga antes de que corra el tiempo.
   Promise.race([prepararLector().catch(() => {}), new Promise(x => setTimeout(x, 45000))]).then(() => { const y = $('#ya'); if (y) { y.disabled = false; y.textContent = 'Empezar tarea'; y.onclick = formulario; } });
@@ -370,7 +370,7 @@ function marcar(m) { $$('.metodo').forEach(b => b.setAttribute('aria-pressed', b
 function metodo(m) {
   const no = t => { marcar(T.metodo); $('#e-metodo').textContent = t; };
   if (S.medir && T.P.doc && m !== T.P.metodo && !T.intento) return no({ mano: 'En esta tarea escriba los datos a mano.', imagenes: 'En esta tarea use «Adjuntar imágenes».', pdf: 'En esta tarea use «Adjuntar PDF».' }[T.P.metodo]);
-  if (S.medir && !T.P.doc && m !== 'escanear' && !T.intento) return no('Primero escanee su cédula con «Escanear documento».');
+  if (S.medir && !T.P.doc && EQUIPO !== 'computador' && m !== 'escanear' && !T.intento) return no('Primero escanee su cédula con «Escanear documento».');
   if (!T.autoriza) return autorizar(m);
   marcar(m); $('#carga').textContent = ''; $('#e-metodo').textContent = ''; T.doc0 ||= ahora();
   if (m === 'mano') { if (T.trasFalla === 'sin resolver') T.trasFalla = 'escribió a mano'; T.metodo = 'mano'; T.leyendo = false; T.leidos = null; T.fuente = ''; $('#lectura').hidden = $('#ficha-doc').hidden = true; $('#datos').hidden = $('#campos').hidden = $('#caja-lugar').hidden = false; mostrar('metodo', false); cerrarCaptura('Usar otra opción'); $('#numero').focus(); refrescar(); return; }
@@ -393,7 +393,7 @@ function autorizar(m) {
   dlg.returnValue = ''; pausa = ahora() + 400; dlg.showModal();
 }
 async function camara(caras) {
-  const F = T, t = ahora(); caras.forEach(i => { F.previo[i] = undefined; });
+  const F = T, t = ahora(); S.camara = true; caras.forEach(i => { F.previo[i] = undefined; });
   // El frente se empieza a leer mientras la persona gira la cédula: así espera menos al final.
   const r = await escanear(caras, (i, imagen) => i === 0 ? F.previo[0] = leerTexto(imagen).catch(() => '').then(t => { if (/nuip/i.test(t)) F.cedula = 'digital'; return t; }) : undefined);
   F.escaneo += ahora() - t; if (T !== F || F.fin) return;
@@ -490,7 +490,7 @@ function terminar(completo) {
   const fila = {
     ...base(), metodo: T.metodo || 'ninguno', completo: si(completo), s_neto: seg(total), s_documento: completo ? seg(documento) : '', s_escaneo: seg(T.escaneo), s_lectura: seg(T.lectura), s_tecleo: seg(suma(T.foco)),
     teclas: T.teclas, borrados: suma(T.borra), avisos: suma(T.avisos), intentos_fallidos: T.fallidos, sugerencias: T.sug, sugerencias_usadas: T.usadas, saltos: T.saltos, regresos: T.regresos,
-    correo2_pegado: T.P.doble ? si(T.pegado) : '', via_abreviada: T.via, via_lectura: T.fuente, fallos_lectura: T.intento ? T.fallos : '', tras_falla: T.trasFalla, camara_fallo: T.P.doc ? '' : si(T.camaraFallo), captura: T.captura, cedula: T.cedula, resolucion: T.resolucion, fallas_escaneo: T.fallasEsc.join('|'), archivo_color: T.color, fallas_archivo: T.fallasArch.join('|'), ...Object.fromEntries(ESTORBOS.map(([k]) => ['esc_' + k, T.resolucion ? seg(T.ms[k] || 0) : ''])),
+    correo2_pegado: T.P.doble ? si(T.pegado) : '', via_abreviada: T.via, via_lectura: T.fuente, fallos_lectura: T.intento ? T.fallos : '', tras_falla: T.trasFalla, camara_fallo: T.P.doc ? '' : si(T.camaraFallo), eleccion_libre: T.P.doc ? '' : si(EQUIPO === 'computador'), captura: T.captura, cedula: T.cedula, resolucion: T.resolucion, fallas_escaneo: T.fallasEsc.join('|'), archivo_color: T.color, fallas_archivo: T.fallasArch.join('|'), ...Object.fromEntries(ESTORBOS.map(([k]) => ['esc_' + k, T.resolucion ? seg(T.ms[k] || 0) : ''])),
     datos_malos: '', doc_malos: '', cuales_malos: '', correo_bien: '', direccion_bien: '', error_lectura_corregido: '', facilidad: '',
     errores: T.eventos.map(x => [x.c, x.tipo, 'aviso', x.s ?? ''].join('~')).join('|'),
   };
@@ -548,14 +548,24 @@ const DIBUJO = (svg => ({
 }))(x => `<svg viewBox="0 0 100 48" aria-hidden="true">${x}</svg>`);
 function opinion(confirmadas) {
   const ultima = S.versiones.at(-1)?.fila; if (!ultima) { gracias(confirmadas); return; }
-  vista('¿Qué le gustó más?', 'Última pantalla. Responda cada parte.', `<div class="tarjeta angosta"><form class="bloque" novalidate>${DECISIONES.map(d => `<fieldset class="campo"><legend>${PREGUNTA[d.id]}</legend><div class="opciones">${(d.id === 'documento' ? METODOS.map(x => x[0]) : [d.a[0], d.b[0]]).map(o => `<label class="opcion baja"><input type="radio" name="p-${d.id}" value="${o}"><span>${DIBUJO[o]}${MUESTRA[o] || o}</span></label>`).join('')}</div></fieldset>`).join('')}
-    <fieldset class="campo"><legend>¿Qué tan fácil fue escanear su cédula en este ${EQUIPO}?</legend><div class="escala notas">${[1, 2, 3, 4, 5, 6, 7].map(n => `<label><input type="radio" name="p-escaneo" value="${n}"><span>${n}</span></label>`).join('')}</div><div class="extremos"><span>1 = muy difícil</span><span>7 = muy fácil</span></div></fieldset>
+  vista('¿Qué le gustó más?', 'Última pantalla. Responda cada parte.', `<div class="tarjeta angosta"><form class="bloque" novalidate><fieldset class="campo" id="f-orden"><legend>Ordene de la mejor a la peor: ¿cómo prefiere dar los datos de su cédula?</legend><span class="ayuda" id="a-orden">Toque primero la que más le gusta y siga en orden. Para quitar una, tóquela otra vez.</span><div class="opciones orden">${METODOS.map(x => `<button type="button" class="opcion baja" data-voto="${x[0]}" aria-pressed="false" aria-describedby="a-orden"><i class="puesto" aria-hidden="true"></i><span>${DIBUJO[x[0]]}${MUESTRA[x[0]] || x[0]}</span></button>`).join('')}</div><p class="ayuda" id="orden-dicho" aria-live="polite"></p></fieldset>
+    ${DECISIONES.filter(d => d.id !== 'documento').map(d => `<fieldset class="campo"><legend>${PREGUNTA[d.id]}</legend><div class="opciones">${[d.a[0], d.b[0]].map(o => `<label class="opcion baja"><input type="radio" name="p-${d.id}" value="${o}"><span>${DIBUJO[o]}${MUESTRA[o] || o}</span></label>`).join('')}</div></fieldset>`).join('')}
+    <fieldset class="campo" ${S.camara ? '' : 'hidden'}><legend>¿Qué tan fácil fue escanear su cédula en este ${EQUIPO}?</legend><div class="escala notas">${[1, 2, 3, 4, 5, 6, 7].map(n => `<label><input type="radio" name="p-escaneo" value="${n}"><span>${n}</span></label>`).join('')}</div><div class="extremos"><span>1 = muy difícil</span><span>7 = muy fácil</span></div></fieldset>
     <div class="campo"><label for="comentario">Comentarios adicionales (opcional)</label><span class="ayuda" id="a-com">¿Qué le estorbó, qué le gustó o qué cambiaría? No escriba datos personales.</span><textarea id="comentario" rows="4" maxlength="1000" aria-describedby="a-com"></textarea></div>
     <p class="error" id="e-op" role="alert"></p><button class="boton ancha">Terminar</button></form></div>`);
-  const f = $('form', app);
+  const f = $('form', app), orden = [], todos = METODOS.map(x => x[0]);
+  // Ordenar tocando: el primer toque es la favorita. Con tres puestas, la cuarta se pone sola.
+  const pintar = () => $$('[data-voto]', f).forEach(b => { const i = orden.indexOf(b.dataset.voto); b.setAttribute('aria-pressed', i >= 0); $('.puesto', b).textContent = i >= 0 ? i + 1 : ''; b.setAttribute('aria-label', `${b.textContent.trim()}, ${i >= 0 ? 'puesto ' + (i + 1) : 'sin puesto'}`); });
+  $$('[data-voto]', f).forEach(b => { b.onclick = () => {
+    const v = b.dataset.voto, i = orden.indexOf(v);
+    if (i >= 0) orden.splice(i, 1); else { orden.push(v); if (orden.length === 3) orden.push(todos.find(x => !orden.includes(x))); }
+    pintar(); $('#orden-dicho').textContent = orden.length === 4 ? 'Listo: ' + orden.map((x, k) => `${k + 1}. ${MUESTRA[x] || x}`).join(', ') + '.' : orden.length ? `Puesto ${orden.length}: ${MUESTRA[orden.at(-1)] || orden.at(-1)}.` : '';
+  }; });
   f.onsubmit = e => {
-    e.preventDefault(); const v = [...DECISIONES, { id: 'escaneo' }].map(d => [d.id, $(`[name="p-${d.id}"]:checked`, f)?.value]), falta = v.find(x => !x[1]);
+    e.preventDefault(); const v = [...DECISIONES.filter(d => d.id !== 'documento'), ...(S.camara ? [{ id: 'escaneo' }] : [])].map(d => [d.id, $(`[name="p-${d.id}"]:checked`, f)?.value]), falta = v.find(x => !x[1]);
+    if (orden.length < 4) { $('#e-op').textContent = 'Falta ordenar las cuatro formas de dar los datos de la cédula.'; $('[data-voto]', f).focus(); return; }
     if (falta) { $('#e-op').textContent = 'Falta responder una parte.'; $(`[name="p-${falta[0]}"]`, f).focus(); return; }
+    ultima.prefiere_documento = orden[0]; ultima.orden_documento = orden.join(' > ');
     v.forEach(([id, x]) => { if (id === 'escaneo') ultima.facil_escaneo = +x; else ultima['prefiere_' + id] = x; }); ultima.comentario = $('#comentario').value.trim(); guardar({ ...ultima }); gracias(confirmadas);
   };
 }
