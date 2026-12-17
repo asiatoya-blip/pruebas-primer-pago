@@ -11,22 +11,26 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600&family=Work+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="estilo.css?v=20261216d">
-<link rel="stylesheet" href="panel.css?v=20261216d">
-<script type="module" src="panel.js?v=20261216d"></script>
+<link rel="stylesheet" href="estilo.css?v=20261216e">
+<link rel="stylesheet" href="panel.css?v=20261216e">
+<script type="module" src="panel.js?v=20261216e"></script>
 </head>
 <body>
-<header><div class="ancho cabeza"><div><h1>Resultados en vivo</h1><p id="vivo" role="status"></p></div><button type="button" class="esc-boton no-imprimir" id="salir" hidden>Cerrar sesión</button></div></header>
+<header><div class="ancho cabeza"><div><h1>Resultados de la prueba</h1><p id="vivo" role="status"></p></div><button type="button" class="salir no-imprimir" id="salir" hidden>Cerrar sesión</button></div></header>
 <main class="ancho">
-<form class="tarjeta bloque entrar" id="entrar" hidden novalidate><h2>Iniciar sesión</h2><p class="ayuda">Solo para administradores de la prueba.</p>
+<form class="tarjeta bloque entrar" id="entrar" hidden novalidate><div><h2>Iniciar sesión</h2><p class="ayuda">Solo para administradores de la prueba.</p></div>
   <div class="campo"><label for="usuario">Usuario</label><input id="usuario" type="text" autocomplete="username" spellcheck="false" autocapitalize="none"></div>
   <div class="campo"><label for="clave">Contraseña</label><input id="clave" type="password" autocomplete="current-password" aria-describedby="e-clave"><p class="error" id="e-clave" role="alert"></p></div>
   <button class="boton ancha">Entrar</button></form>
 <div id="tablero" hidden>
-  <div class="tarjeta bloque filtros"><div class="campo"><label for="f-mod">Modalidad</label><select id="f-mod"><option value="">Pruebas reales</option><option value="presencial">Solo presenciales</option><option value="a distancia">Solo a distancia</option><option value="ensayo">Solo ensayos</option></select></div><div class="campo"><label for="f-eq">Equipo</label><select id="f-eq"><option value="">Todos</option><option value="celular">Celular</option><option value="computador">Computador</option><option value="tableta">Tableta</option></select></div></div>
-  <div id="salida"></div>
-  <section class="tarjeta bloque no-imprimir"><h2>Invitar a distancia</h2><p>Envíe este mismo enlace a todos. Cada sesión recibe su código sola y detecta si es celular o computador. Pida a la mitad que lo abra en un computador con cámara.</p><div class="acciones"><b class="parte" id="enlace"></b><button type="button" class="boton claro" id="copiar">Copiar enlace</button></div></section>
-  <div class="tarjeta bloque acciones no-imprimir"><button type="button" class="boton" id="pdf">Generar reporte</button><button type="button" class="boton claro" id="csv">Descargar tareas</button><button type="button" class="boton claro" id="csv-err">Descargar errores</button></div>
+  <aside class="tarjeta lateral no-imprimir" aria-label="Filtros y secciones">
+    <div class="campo"><label for="f-mod">Sesiones</label><select id="f-mod"><option value="">Pruebas reales</option><option value="presencial">Solo presenciales</option><option value="a distancia">Solo a distancia</option><option value="ensayo">Solo ensayos</option></select></div>
+    <div class="campo"><label for="f-eq">Equipo</label><select id="f-eq"><option value="">Todos</option><option value="celular">Celular</option><option value="computador">Computador</option><option value="tableta">Tableta</option></select></div>
+    <nav aria-label="Secciones"><a href="#decision">Decisión</a><a href="#equipos">Celular o computador</a><a href="#bloques">Por bloque</a><a href="#propuestas">Por propuesta</a><a href="#escaneo">Escaneo</a><a href="#errores">Errores</a><a href="#tiempo">Tiempo por campo</a><a href="#comentarios">Comentarios</a><a href="#sesiones">Sesiones</a></nav>
+    <div class="exportar"><button type="button" class="boton" id="pdf">Generar reporte</button><button type="button" class="enlace" id="csv">Descargar tareas</button><button type="button" class="enlace" id="csv-err">Descargar errores</button></div>
+  </aside>
+  <div class="contenido"><div id="salida"></div>
+  <section class="tarjeta bloque no-imprimir"><h2>Invitar a distancia</h2><p>Envíe este mismo enlace a todos. Cada sesión recibe su código sola y detecta si es celular o computador.</p><div class="acciones"><b class="parte" id="enlace"></b><button type="button" class="boton claro" id="copiar">Copiar enlace</button></div></section></div>
 </div>
 </main>
 </body>

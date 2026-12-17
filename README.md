@@ -11,6 +11,8 @@ Cinco tareas, siempre con **su propia cédula y sus propios datos**. No hay dato
 | **M** | Escribe a mano los datos de su cédula |
 | **A, B, C, D** | Escanea su cédula y llena el formulario completo |
 
+Los cuatro formularios comparten el mismo diseño, basado en el Kit UI 9.2 de GOV.CO: lo leído de la cédula aparece como ficha para comparar, y solo se abre lo que falte o se quiera corregir. Solo cambian las tres cosas de la tabla siguiente.
+
 El escaneo es obligatorio en A, B, C y D. Solo se puede adjuntar imágenes o escribir después de intentarlo, como pasaría si falla.
 
 | | Páginas | Correo | Dirección |
