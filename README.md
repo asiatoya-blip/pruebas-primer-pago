@@ -4,16 +4,20 @@ Prototipo para comparar opciones con personas. Mide tiempo, escritura y tipos de
 
 ## Qué hace cada persona
 
-Cinco tareas, siempre con **su propia cédula y sus propios datos**. No hay datos inventados ni cámara simulada.
+Siete tareas, siempre con **su propia cédula y sus propios datos**. No hay datos inventados ni cámara simulada.
 
 | Tarea | Qué hace |
 |---|---|
 | **M** | Escribe a mano los datos de su cédula |
+| **I** | Sube una foto de cada lado de su cédula |
+| **P** | Sube un PDF de su cédula, a color o en blanco y negro |
 | **A, B, C, D** | Escanea su cédula y llena el formulario completo |
+
+En I y P se pregunta primero si tiene el archivo. Quien no lo tiene se salta la tarea y queda registrado: también es un resultado. M va en un extremo de la prueba; I y P, en el otro. Así la mitad de las personas las hace al comienzo.
 
 Los cuatro formularios comparten el mismo diseño, basado en el Kit UI 9.2 de GOV.CO: lo leído de la cédula aparece como ficha para comparar, y solo se abre lo que falte o se quiera corregir. Solo cambian las tres cosas de la tabla siguiente.
 
-El escaneo es obligatorio en A, B, C y D. Solo se puede adjuntar imágenes o escribir después de intentarlo, como pasaría si falla.
+El escaneo es obligatorio en A, B, C y D. Solo se puede adjuntar imágenes o PDF, o escribir, después de intentarlo, como pasaría si falla.
 
 | | Páginas | Correo | Dirección |
 |---|---|---|---|
@@ -33,6 +37,8 @@ Ocupa toda la pantalla y **toma las fotos solo**. Dibuja una silueta de la cédu
 
 **Lugar de expedición.** Nunca se copia como se leyó. Se busca un municipio del país dentro del texto: «me paso SOPO exp» queda como «Sopó, Cundinamarca». Si hay varios con el mismo nombre, la persona elige. Si no se reconoce ninguno, el campo queda vacío.
 
+**Fotos y PDF.** El PDF se abre en el mismo equipo (PDF.js) y se dibujan sus primeras cuatro hojas a 300 puntos por pulgada. El lector busca la cédula dentro de la hoja, reconoce cada lado, endereza las acostadas o al revés y lee igual en color, grises o blanco y negro. Si no logra leer, prueba otra vez con un ajuste para copias desparejas. No abre PDF con clave.
+
 El lector es de uso libre (ZXing y Tesseract). **No es el de la entidad.**
 
 **Cómo se sabe qué dato está mal.** La referencia es el código de barras. Para lo demás, se comparan las tareas entre sí. Si no coinciden, al final la persona dice cuál es el dato correcto. Las tildes no cuentan como error; la eñe sí.
@@ -50,6 +56,8 @@ El tablero calcula cuántas lecturas de cada 100 pueden fallar antes de que esca
 ## Resultados en vivo
 
 `panel.html` pide usuario y contraseña. Hay 3 usuarios; sus claves están en `ACCESOS-TABLERO.txt`, que no se publica. La sesión vence a las 12 horas o al cerrar la pestaña.
+
+Compara **cámara, fotos, PDF y escribir a mano**, por separado en computador y en celular: quién lo logra al primer intento, tiempo, datos malos, preferencia, quién ya tenía el archivo y qué falló. El tiempo no incluye preparar el archivo.
 
 Compara **celular y computador**: éxito al primer intento, tiempo, datos mal leídos, facilidad, qué falló y qué detuvo a la persona frente a la cámara. El equipo se detecta solo. Meta: 12 personas en cada uno. Gana donde más se logra a la primera; si empatan, donde toma menos tiempo, y luego donde es más fácil.
 
@@ -75,6 +83,8 @@ Pide 12 personas por decisión. «Diferencia clara» significa que sería raro v
 **Ensayo.** Pruebe primero con «Hacer un ensayo». Esos datos no cuentan.
 
 **Presencial.** Abra la página y toque «Iniciar prueba». Nadie escribe nombre ni número: cada sesión recibe un código al azar y el servidor asigna el orden de tareas menos usado. Use 16 personas, u otro múltiplo de 8. El tablero pide 12 como mínimo. Incluya celulares de gama baja y personas mayores.
+
+**Archivos.** Pida antes a cada persona una foto de cada lado y un PDF de su cédula, como los enviaría en un trámite. Si la prueba se hace en un equipo prestado, borre esos archivos y vacíe la papelera al terminar.
 
 **A distancia.** Envíe a todos el mismo enlace, terminado en `?remoto`. Está en el tablero, con un botón para copiarlo.
 
@@ -108,6 +118,9 @@ Nunca se guardan las fotos, los datos del formulario, el nombre ni la dirección
 | `cedula` | Amarilla o digital, según lo que leyó el escáner o lo que tocó la persona. Vacío si no se supo |
 | `navegador` | Navegador, o si la página se abrió dentro de otra aplicación, que puede bloquear la cámara |
 | `letra` | Tamaño de letra del equipo, en por ciento. Desde 115 se cuenta como ampliada. Si el navegador no lo informa, queda en 100 |
+| `archivo` | Si ya tenía la foto o el PDF, lo preparó para la prueba o no lo tiene |
+| `archivo_color` | Color o blanco y negro. Los grises cuentan como blanco y negro |
+| `fallas_archivo` | Cada falla con fotos o PDF: clave, formato no compatible o lado que no se leyó |
 | `facil_escaneo` | Qué tan fácil fue escanear en ese equipo, de 1 a 7 |
 | `prefiere_<bloque>`, `comentario` | Respuestas de la última pantalla |
 | `datos_malos`, `cuales_malos` | Datos enviados que no coinciden con la referencia |
@@ -120,7 +133,9 @@ Nunca se guardan las fotos, los datos del formulario, el nombre ni la dirección
 
 - El código de barras ya leyó una cédula amarilla real. Falta confirmar la captura automática en varios celulares y la cédula digital.
 - Si alguien escribe mal un dato igual en todas las tareas, la prueba no puede detectarlo.
-- Solo cédula de ciudadanía. No lee cédula de extranjería ni PDF.
+- Solo cédula de ciudadanía. No lee cédula de extranjería.
+- Fotos y PDF se probaron solo con muestras ficticias de diseño simple (295 de 300 con todos los datos bien). Una fotocopia real tiene trama de fondo y puede fallar más.
+- Las fotos HEIC del iPhone no abren en la mayoría de los navegadores de computador. Queda registrado como «formato no compatible».
 
 ## Desarrollo
 
@@ -128,4 +143,4 @@ Nunca se guardan las fotos, los datos del formulario, el nombre ni la dirección
 
 La carpeta `servidor` recibe los datos: un Worker de Cloudflare con base de datos D1 (`esquema.sql`). Solo acepta columnas conocidas y envíos desde esta página. Para publicarlo: `npx cf deploy`. `node usuarios.mjs` crea claves nuevas para los 3 usuarios y deja en `usuarios.sql` lo que se carga en la base.
 
-La carpeta `lib` contiene ZXing (MIT) y Tesseract (Apache 2.0). Los municipios vienen de la DIVIPOLA del DANE.
+La carpeta `lib` contiene ZXing (MIT), Tesseract (Apache 2.0) y PDF.js (Apache 2.0). Los municipios vienen de la DIVIPOLA del DANE.

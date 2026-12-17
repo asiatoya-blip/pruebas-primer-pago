@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orden, tareas, PROPUESTAS, COLUMNAS, RURAL, validar, sugerirCorreo, celular, municipio, tipoVia, interpretarDireccion, clasificar, aCSV, resumen, frecuencias, escaneo, decidir, azar, leerCodigo, leerMRZ, leerFrente, leerImpreso, unirLectura, referencias, error, valor, MUNICIPIOS, DECISIONES, buscarMunicipio, bloques, practica, mezcla, CODIGO, codigoNuevo, equipos, mejorEquipo, causa, grupos, navegador } from './logica.js';
+import { orden, tareas, PROPUESTAS, COLUMNAS, RURAL, validar, sugerirCorreo, celular, municipio, tipoVia, interpretarDireccion, clasificar, aCSV, resumen, frecuencias, escaneo, decidir, azar, leerCodigo, leerMRZ, leerFrente, leerImpreso, unirLectura, referencias, error, valor, MUNICIPIOS, DECISIONES, buscarMunicipio, bloques, practica, mezcla, CODIGO, codigoNuevo, equipos, mejorEquipo, causa, grupos, navegador, metodos, mejorMetodo, SIN_ARCHIVO } from './logica.js';
 import { limpiar } from './servidor/index.js';
 
 const HOY = new Date(2026, 11, 16);
@@ -8,7 +8,9 @@ const fila = x => ({ ...Object.fromEntries(COLUMNAS.map(c => [c, ''])), completo
 
 test('orden: cada tarea pasa por cada posición', () => {
   for (let i = 0; i < 4; i++) assert.equal(new Set([1, 2, 3, 4].map(n => orden(n)[i])).size, 4);
-  assert.equal([1, 2, 3, 4, 5, 6, 7, 8].filter(n => tareas(n)[0] === 'M').length, 4); assert.equal(new Set(tareas(5)).size, 5);
+  assert.equal([1, 2, 3, 4, 5, 6, 7, 8].filter(n => tareas(n)[0] === 'M').length, 4); for (const t of ['I', 'P', 'M']) assert.equal([1, 2, 3, 4, 5, 6, 7, 8].filter(n => tareas(n).indexOf(t) < 3).length, 4, t);
+  for (let n = 1; n <= 8; n++) { assert.equal([...tareas(n)].sort().join(''), 'ABCDIMP'); assert.equal(Math.abs(tareas(n).indexOf('I') - tareas(n).indexOf('P')), 1); }
+  assert.equal([1, 2, 3, 4, 5, 6, 7, 8].filter(n => tareas(n).join('').includes('IP')).length, 4);
 });
 test('las cuatro propuestas equilibran las tres decisiones', () => {
   const P = Object.values(PROPUESTAS), r = ['pasos', 'doble', 'abierta'];
@@ -121,7 +123,7 @@ test('municipios oficiales y nombres cortos', () => {
 });
 test('el servidor solo acepta filas bien formadas', () => {
   const f = fila({ sesion: 'abc123def', participante: 'K7M2QX', propuesta: 'A', posicion: 1 });
-  assert.ok(limpiar(f)); assert.match(codigoNuevo(), CODIGO); for (const participante of ['', '=1+1', '<b>A</b>', 'Ana Díaz', 5]) assert.equal(limpiar({ ...f, participante }), null); assert.equal(limpiar({ ...f, otra: 1 }), null); assert.equal(limpiar({ ...f, propuesta: 'Z' }), null); assert.equal(limpiar({ ...f, sesion: '<b>' }), null); assert.equal(limpiar({ ...f, metodo: {} }), null); assert.equal(limpiar({ ...f, errores: 'x'.repeat(4000) }), null); assert.equal(limpiar([]), null);
+  assert.ok(limpiar(f)); assert.match(codigoNuevo(), CODIGO); for (const participante of ['', '=1+1', '<b>A</b>', 'Ana Díaz', 5]) assert.equal(limpiar({ ...f, participante }), null); assert.equal(limpiar({ ...f, otra: 1 }), null); assert.equal(limpiar({ ...f, propuesta: 'Z' }), null); assert.ok(limpiar({ ...f, propuesta: 'P', archivo: 'Ya lo tenía' })); assert.equal(limpiar({ ...f, sesion: '<b>' }), null); assert.equal(limpiar({ ...f, metodo: {} }), null); assert.equal(limpiar({ ...f, errores: 'x'.repeat(4000) }), null); assert.equal(limpiar([]), null);
 });
 test('lugar de expedición: saca el municipio de un texto con ruido y nunca lo inventa', () => {
   const b = t => buscarMunicipio(t);
@@ -132,6 +134,8 @@ test('lugar de expedición: saca el municipio de un texto con ruido y nunca lo i
   assert.equal(leerImpreso('FECHA DE NACIMIENTO 27-MAR-1990\nPOPAYAN\n(CAUCA)\nLUGAR DE NACIMIENTO\nl2-A8R-2008 me paso SOPO\nFECHA Y LUGAR DE EXPEDICI0N').lugar, 'Sopó, Cundinamarca');
   assert.equal(leerImpreso('FECHA DE NACIMIENTO 27-MAR-1990\nPOPAYAN\n(CAUCA)\nLUGAR DE NACIMIENTO').lugar, undefined);
   assert.equal(leerImpreso('27-MAR-1990\nFLORENCIA\n(CAQUETA)\nLUGAR DE NACIMIENTO\n12-ABR-2008 FLORENCIA').lugar, 'Florencia, Caquetá');
+  // Un nombre a medias no se completa por su cuenta.
+  assert.equal(municipio('San Vicente'), undefined); assert.deepEqual(validar('lugar', 'cartagena').opciones.map(x => x[0]), ['Cartagena de Indias, Bolívar', 'Cartagena del Chairá, Caquetá']); assert.ok(!leerImpreso('27-MAR-1990\n12-ABR-2008 SAN VICENTE').lugar);
   assert.deepEqual(validar('lugar', 'florencia').opciones.map(x => x[0]), ['Florencia, Caquetá', 'Florencia, Cauca']); assert.equal(validar('lugar', 'Popayn').opciones[0][0], 'Popayán, Cauca'); assert.equal(validar('lugar', 'Sopó, Cundinamarca'), null);
 });
 test('mide por bloque y por propuesta', () => {
@@ -149,6 +153,15 @@ test('celular o computador: éxito con la cámara, fallas y causa', () => {
   assert.deepEqual([E[0].primera, E[0].logro, E[1].primera, E[1].logro], [100, 100, 0, 50]); assert.deepEqual(E[1].fallas, [['Reverso: imagen borrosa', 2], ['Cámara: permiso negado', 1]]); assert.equal(E[1].facil, 3);
   assert.deepEqual(mejorEquipo(E), { gana: 'celular', razon: 'primera', faltan: true }); assert.equal(mejorEquipo(equipos([f('a', 'celular')])), null); assert.equal(mejorEquipo(equipos([f('a', 'celular'), f('b', 'computador', { s_documento: 40 })])).razon, 'tiempo');
   assert.equal(causa({ enfoque: 3000, luz: 900 }, '1920x1080'), 'imagen borrosa'); assert.equal(causa({ encuadre: 9000 }, '1280x720'), 'cámara de baja resolución'); assert.equal(causa({}, '2160x3840'), 'sin causa clara');
+});
+test('cámara, fotos, PDF o a mano: logro, archivo y color', () => {
+  const f = (sesion, propuesta, mas) => fila({ sesion, propuesta, fallos_lectura: 0, via_lectura: 'MRZ', doc_malos: 0, s_documento: 30, ...mas });
+  const l = [f('a', 'A', { metodo: 'mano', via_lectura: '', fallos_lectura: 1, fallas_escaneo: 'Ambos lados: reflejo', s_documento: 70, facil_escaneo: 1 }), f('a', 'M', { metodo: 'mano', via_lectura: '', fallos_lectura: '', s_documento: 25 }),
+    f('a', 'I', { metodo: 'imagenes', archivo: 'Ya lo tenía', archivo_color: 'color', s_documento: 20 }), f('a', 'P', { metodo: 'pdf', archivo: 'Lo preparé para esta prueba', archivo_color: 'blanco y negro', s_documento: 12, prefiere_documento: 'Subir un PDF' }),
+    f('b', 'P', { metodo: 'pdf', archivo: 'Ya lo tenía', archivo_color: 'color', fallas_archivo: 'PDF con clave' }), f('b', 'I', { completo: 'no', archivo: SIN_ARCHIVO, fallos_lectura: '', via_lectura: '', metodo: 'ninguno' })];
+  const [c, i, p, m] = metodos(l); assert.deepEqual([c, i, p, m].map(x => [x.personas, x.primera, x.logro]), [[1, 0, 0], [1, 100, 100], [2, 50, 100], [1, 100, 100]]);
+  assert.deepEqual(i.archivo, [1, 0, 1]); assert.deepEqual(p.color, [[1, 100], [1, 100]]); assert.equal(p.votos, 1); assert.deepEqual(p.fallas, [['PDF con clave', 1]]); assert.equal(c.facil, 1);
+  assert.deepEqual([mejorMetodo([c, i, p, m]).nombre, mejorMetodo([c, i, p, m]).faltan], ['Fotos', true]); assert.equal(mejorMetodo(metodos([])), null); assert.equal(equipos([f('b', 'I', { dispositivo: 'computador', completo: 'no', archivo: SIN_ARCHIVO })])[1].sinTerminar, 0);
 });
 test('grupos de personas: cada sesión entra completa y lo anterior queda sin dato', () => {
   const f = (sesion, mas) => fila({ sesion, propuesta: 'A', metodo: 'escanear', via_lectura: 'MRZ', fallos_lectura: 0, s_documento: 20, s_neto: 60, datos_malos: 0, ...mas });

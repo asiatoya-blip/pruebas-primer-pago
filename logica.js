@@ -8,30 +8,34 @@ export const PROPUESTAS = {
   C: { nombre: 'Tres pasos, correo una vez, dirección en casillas', pasos: true, doble: false, abierta: false },
   D: { nombre: 'Tres pasos, correo dos veces, dirección abierta', pasos: true, doble: true, abierta: true },
 };
-export const TAREAS = { M: { nombre: 'Escribir a mano', doc: true } };
+// Solo el documento, cada una con su forma de captura.
+export const TAREAS = { M: { nombre: 'Escribir a mano', doc: true, metodo: 'mano' }, I: { nombre: 'Adjuntar imágenes', doc: true, metodo: 'imagenes' }, P: { nombre: 'Adjuntar PDF', doc: true, metodo: 'pdf' } };
 // Cuadrado latino balanceado: cada propuesta pasa por cada posición y sigue a cada otra una vez.
 // Nadie escribe nombre ni número: cada sesión recibe un código al azar, sin letras que se confundan.
 export const CODIGO = /^[A-Z0-9]{4,8}$/;
 export const codigoNuevo = () => [...crypto.getRandomValues(new Uint8Array(6))].map(x => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[x % 31]).join('');
 const ORDENES = ['ABDC', 'BCAD', 'CDBA', 'DACB'];
 export const orden = n => [...ORDENES[(((n - 1) % 4) + 4) % 4]];
-// Escribir a mano va de primera para la mitad de las personas y de última para la otra mitad.
-export const tareas = n => n % 8 < 4 ? ['M', ...orden(n)] : [...orden(n), 'M'];
+// Escribir a mano va de primera para la mitad de las personas y de última para la otra mitad. Los archivos van en el otro extremo, y fotos y PDF se turnan.
+export const tareas = n => { const archivos = n % 2 ? ['I', 'P'] : ['P', 'I']; return n % 8 < 4 ? ['M', ...orden(n), ...archivos] : [...archivos, ...orden(n), 'M']; };
 export const RURAL = 'Rural u otra';
 export const DOMINIOS = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com'];
 
 const plano = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const NOMBRES_MUN = MUNICIPIOS.map(m => [plano(m.split(',')[0]), plano(m).replace(/[.,]/g, ''), m]);
-// Reconoce el municipio con o sin departamento, y los nombres cortos (Cúcuta, Tumaco, Cartagena). Si hay varios iguales, no adivina.
+// Nombre a medias: «San Vicente» puede ser de Chucurí o del Caguán; «Cartagena», de Indias o del Chairá.
+const cortos = t => NOMBRES_MUN.filter(x => x[0].endsWith(' de ' + t) || x[0].startsWith(t + ' de ') || x[0].startsWith(t + ' del '));
+// Reconoce el municipio con o sin departamento, y los nombres cortos (Cúcuta, Tumaco). Si hay varios iguales, no adivina.
 export function municipio(v) {
   const t = plano(v || '').replace(/[.,()]/g, ' ').replace(/\bd ?c\b/, 'd c').replace(/\s+/g, ' ').trim(); if (!t) return undefined;
   const uno = l => l.length === 1 ? l[0][2] : undefined;
-  return (NOMBRES_MUN.find(x => x[1].replace(/\s+/g, ' ') === t) || [])[2] || uno(NOMBRES_MUN.filter(x => x[0] === t)) || (NOMBRES_MUN.some(x => x[0] === t) ? undefined : uno(NOMBRES_MUN.filter(x => x[0].endsWith(' de ' + t) || x[0].startsWith(t + ' de '))));
+  return (NOMBRES_MUN.find(x => x[1].replace(/\s+/g, ' ') === t) || [])[2] || uno(NOMBRES_MUN.filter(x => x[0] === t)) || (NOMBRES_MUN.some(x => x[0] === t) ? undefined : uno(cortos(t)));
 }
 // Municipios que se llaman así (Florencia hay dos) o, si ninguno, el único que se escribe casi igual.
 export function parecidos(v) {
   const t = plano(v || '').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim(), iguales = NOMBRES_MUN.filter(x => x[0] === t).map(x => x[2]), uno = municipio(t);
   if (iguales.length || uno) return uno ? [uno] : iguales;
+  if (t.length > 3 && cortos(t).length) return cortos(t).map(x => x[2]);
   const tope = t.length < 5 ? 0 : t.length < 8 ? 1 : t.length < 13 ? 2 : 3; if (!tope) return [];
   const d = NOMBRES_MUN.map(x => [distancia(x[0], t), x]).filter(x => x[0] <= tope), min = Math.min(...d.map(x => x[0])), c = d.filter(x => x[0] === min).map(x => x[1]);
   return new Set(c.map(x => x[0])).size === 1 ? c.map(x => x[2]) : [];
@@ -215,7 +219,7 @@ export function leerImpreso(texto) {
     const c = buscarMunicipio(z); if (!c.length) continue;
     // Varios con el mismo nombre: sirve el departamento del lugar de nacimiento, si es el mismo municipio. Si no, elige la persona.
     const nombre = c[0].split(',')[0], todo = plano(t).replace(/[^a-z]+/g, ' '), justo = c.length > 1 ? c.filter(m => todo.includes(plano(m).replace(/[^a-z]+/g, ' '))) : c;
-    r.lugar = justo.length === 1 ? justo[0] : nombre; break;
+    r.lugar = justo.length === 1 ? justo[0] : c.every(m => m.split(',')[0] === nombre) ? nombre : ''; if (r.lugar) break;
   }
   return r;
 }
@@ -280,7 +284,7 @@ export function causa(ms, resolucion) {
   const [k, t] = ['luz', 'reflejo', 'movimiento', 'enfoque'].map(x => [x, ms[x] || 0]).sort((a, b) => b[1] - a[1])[0];
   return t > 800 ? ESTORBOS.find(x => x[0] === k)[1].toLowerCase() : Math.min(...resolucion.split('x').map(Number)) < 1080 ? 'cámara de baja resolución' : 'sin causa clara';
 }
-export const COLUMNAS = ['sesion', 'participante', 'orden', 'inicio', 'propuesta', 'posicion', 'modalidad', 'metodo', 'dispositivo', 'completo', 's_neto', 's_documento', 's_escaneo', 's_lectura', 's_tecleo', 'teclas', 'borrados', 'avisos', 'intentos_fallidos', 'sugerencias', 'sugerencias_usadas', 'saltos', 'regresos', 'correo2_pegado', 'via_abreviada', 'via_lectura', 'fallos_lectura', 'tras_falla', 'camara_fallo', 'captura', 'sistema', 'resolucion', 'fallas_escaneo', 'facil_escaneo', 'edad', 'ayuda', 'cedula', 'navegador', 'letra', ...ESTORBOS.map(x => 'esc_' + x[0]), 'datos_malos', 'doc_malos', 'cuales_malos', 'correo_bien', 'direccion_bien', 'error_lectura_corregido', 'facilidad', ...['documento', 'pasos', 'correo', 'direccion'].map(x => 'prefiere_' + x), 'comentario', ...CAMPOS.flatMap(c => ['s_' + c, 'borrados_' + c, 'avisos_' + c]), 'errores'];
+export const COLUMNAS = ['sesion', 'participante', 'orden', 'inicio', 'propuesta', 'posicion', 'modalidad', 'metodo', 'dispositivo', 'completo', 's_neto', 's_documento', 's_escaneo', 's_lectura', 's_tecleo', 'teclas', 'borrados', 'avisos', 'intentos_fallidos', 'sugerencias', 'sugerencias_usadas', 'saltos', 'regresos', 'correo2_pegado', 'via_abreviada', 'via_lectura', 'fallos_lectura', 'tras_falla', 'camara_fallo', 'captura', 'sistema', 'resolucion', 'fallas_escaneo', 'facil_escaneo', 'edad', 'ayuda', 'cedula', 'navegador', 'letra', 'archivo', 'archivo_color', 'fallas_archivo', ...ESTORBOS.map(x => 'esc_' + x[0]), 'datos_malos', 'doc_malos', 'cuales_malos', 'correo_bien', 'direccion_bien', 'error_lectura_corregido', 'facilidad', ...['documento', 'pasos', 'correo', 'direccion'].map(x => 'prefiere_' + x), 'comentario', ...CAMPOS.flatMap(c => ['s_' + c, 'borrados_' + c, 'avisos_' + c]), 'errores'];
 export const aCSV = filas => '﻿' + [COLUMNAS, ...filas.map(f => COLUMNAS.map(c => f[c] ?? ''))].map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(';')).join('\r\n');
 export const mediana = a => { if (!a.length) return null; const s = a.map(Number).sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 // `errores` guarda "campo~tipo~etapa~segundos" separados por |. Etapa: aviso (lo vio) o quedó (se envió mal).
@@ -396,7 +400,7 @@ function medidas(t) {
   const l = t.filter(intento), parte = (x, fn) => x.length ? Math.round(100 * x.filter(fn).length / x.length) : null, pct = fn => parte(l, fn);
   const logro = f => f.metodo === 'escanear' && !!f.via_lectura, ok = l.filter(f => f.completo === 'sí');
   return { escaneos: l.length, primera: pct(f => logro(f) && +f.fallos_lectura === 0 && !f.fallas_escaneo), logro: pct(logro), tiempo: mediana(ok.map(f => f.s_documento)), mano: mediana(t.filter(f => f.propuesta === 'M' && f.completo === 'sí').map(f => f.s_documento)), total: mediana(ok.map(f => f.s_neto)),
-    malLeidos: pct(f => /mal leído por el escáner|no lo leyó/.test(f.errores || '')), facil: mediana(t.filter(f => +f.facil_escaneo).map(f => f.facil_escaneo)), malos: parte(ok.filter(f => f.datos_malos !== ''), f => +f.datos_malos > 0), sinTerminar: t.filter(f => f.completo === 'no').length };
+    malLeidos: pct(f => /mal leído por el escáner|no lo leyó/.test(f.errores || '')), facil: mediana(t.filter(f => +f.facil_escaneo).map(f => f.facil_escaneo)), malos: parte(ok.filter(f => f.datos_malos !== ''), f => +f.datos_malos > 0), sinTerminar: t.filter(f => f.completo === 'no' && f.archivo !== SIN_ARCHIVO).length };
 }
 export function equipos(filas) {
   return ['celular', 'computador', 'tableta'].map(equipo => {
@@ -406,6 +410,28 @@ export function equipos(filas) {
       fallas: [...cuenta].sort((a, b) => b[1] - a[1]), estorbos: ESTORBOS.map(([k, n]) => [n, promedio(medir.map(f => +f['esc_' + k] || 0))]),
       camaras: [...medir.reduce((m, f) => m.set(f.resolucion, (m.get(f.resolucion) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]) };
   });
+}
+// ---------- Cámara, fotos, PDF o a mano ----------
+export const ARCHIVO = ['Ya lo tenía', 'Lo preparé para esta prueba', 'No lo tengo'], SIN_ARCHIVO = ARCHIVO[2];
+export const METODOS = [['Escanear', 'Cámara'], ['Subir fotos', 'Fotos'], ['Subir un PDF', 'PDF'], ['Escribir a mano', 'A mano']];
+// «Lo logró» es con ese método: si terminó escribiendo, no le sirvió. El tiempo incluye los intentos fallidos, pero no preparar el archivo.
+// shortcut: la facilidad de la cámara se pregunta al final y la de los demás al terminar su tarea; sirve para ubicar problemas, no para comparar décimas.
+export function metodos(filas) {
+  const t = filas.filter(f => f.completo !== 'en curso' && f.archivo !== SIN_ARCHIVO), parte = (l, fn) => l.length ? Math.round(100 * l.filter(fn).length / l.length) : null, gente = l => new Set(l.map(f => f.sesion)).size;
+  return METODOS.map(([voto, nombre], i) => {
+    const l = t.filter(i ? f => f.propuesta === 'IPM'[i - 1] && (i === 3 || f.fallos_lectura !== '' || f.completo === 'sí') : intento), ok = l.filter(f => f.completo === 'sí'), como = ['escanear', 'imagenes', 'pdf', 'mano'][i], logro = f => f.metodo === como && f.completo === 'sí' && (i === 3 || !!f.via_lectura);
+    const todas = filas.filter(f => i && f.propuesta === 'IPM'[i - 1] && f.archivo), color = c => l.filter(f => f.archivo_color === c), fallas = new Map();
+    l.flatMap(f => ((i ? f.fallas_archivo : f.fallas_escaneo) || '').split('|').filter(Boolean)).forEach(x => fallas.set(x, (fallas.get(x) || 0) + 1));
+    return { nombre, personas: gente(l), n: l.length, primera: parte(l, f => logro(f) && !+f.fallos_lectura && !(i ? f.fallas_archivo : f.fallas_escaneo)), logro: parte(l, logro), tiempo: mediana(ok.map(f => f.s_documento)), malos: parte(ok.filter(f => f.doc_malos !== ''), f => +f.doc_malos > 0),
+      facil: mediana(i ? ok.filter(f => +f.facilidad).map(f => f.facilidad) : t.filter(f => +f.facil_escaneo).map(f => f.facil_escaneo)), votos: gente(filas.filter(f => f.prefiere_documento === voto)),
+      fallas: [...fallas].sort((a, b) => b[1] - a[1]), archivo: ARCHIVO.map(a => todas.filter(f => f.archivo === a).length), color: ['color', 'blanco y negro'].map(c => [color(c).length, parte(color(c), logro)]) };
+  });
+}
+// Entre las formas que no obligan a escribir: la que más personas logran a la primera; si la diferencia es menor de 10 puntos, la más rápida.
+export function mejorMetodo(M) {
+  const l = M.slice(0, 3).filter(m => m.n); if (!l.length) return null;
+  const tope = Math.max(...l.map(m => m.primera)), g = l.filter(m => tope - m.primera < 10).sort((a, b) => (a.tiempo ?? Infinity) - (b.tiempo ?? Infinity))[0];
+  return { ...g, comparadas: l.length, faltan: Math.min(...M.slice(0, 3).map(m => m.personas)) < META };
 }
 // Primero quién lo logra a la primera (10 puntos o más), luego tiempo (10 % o más), luego facilidad.
 export function mejorEquipo(E) {

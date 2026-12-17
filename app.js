@@ -1,7 +1,7 @@
-import { PROPUESTAS, TAREAS, MUNICIPIOS, DOMINIOS, TIPOS_VIA, RURAL, CAMPOS, CAMPOS_DOC, DECISIONES, ESTORBOS, EDADES, AYUDAS, navegador, causa, codigoNuevo, tareas, validar, celular, cifras, interpretarDireccion, referencias, error } from './logica.js?v=20261217a';
-import { prepararLector, desdeArchivo, leerCedula, leerTexto } from './lector.js?v=20261217a';
-import { escanear } from './escaner.js?v=20261217a';
-import { ENVIO } from './config.js?v=20261217a';
+import { PROPUESTAS, TAREAS, MUNICIPIOS, DOMINIOS, TIPOS_VIA, RURAL, CAMPOS, CAMPOS_DOC, DECISIONES, ESTORBOS, EDADES, AYUDAS, ARCHIVO, SIN_ARCHIVO, METODOS, navegador, causa, codigoNuevo, tareas, validar, celular, cifras, interpretarDireccion, referencias, error } from './logica.js?v=20261217c';
+import { prepararLector, prepararPdf, desdeArchivo, abrirPdf, leerCedula, leerArchivos, leerTexto } from './lector.js?v=20261217c';
+import { escanear } from './escaner.js?v=20261217c';
+import { ENVIO } from './config.js?v=20261217c';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const app = $('#app'), dlg = $('#dialogo'), CLAVE = 'pruebas-primer-pago-v4';
@@ -55,7 +55,7 @@ function inicio() {
   T = null;
   vista('Ayúdenos a mejorar el pago del pasaporte', 'Probamos el formulario, no a usted. No hay respuestas malas.', `<div class="inicio">
   <section class="tarjeta bloque"><h2>Cómo funciona</h2>
-    <ol class="guia"><li><b>Tenga su cédula a la mano</b><span>La va a escanear con la cámara. Las fotos no salen de este equipo.</span></li><li><b>Llene el formulario cinco veces</b><span>Cada vez es un poco distinto. En total son unos 10 minutos.</span></li><li><b>Díganos qué prefiere</b><span>Al final hay una pantalla corta y un espacio para comentarios.</span></li></ol>
+    <ol class="guia"><li><b>Tenga su cédula a la mano</b><span>La va a escanear con la cámara. Las fotos no salen de este equipo.</span></li><li><b>Si puede, tenga también los archivos</b><span>Una foto de cada lado y un PDF con los dos lados. Sirve una fotocopia en blanco y negro. Si no los tiene, se salta esa parte.</span></li><li><b>Haga siete tareas cortas</b><span>Cuatro formularios y tres formas de dar los datos de su cédula. En total son unos 13 minutos.</span></li><li><b>Díganos qué prefiere</b><span>Al final hay una pantalla corta y un espacio para comentarios.</span></li></ol>
     <div class="acciones"><button type="button" class="boton grande-b" id="iniciar">Iniciar prueba</button>${LEJOS ? '' : '<button type="button" class="boton claro grande-b" id="ensayo">Hacer un ensayo</button>'}</div>
     <p class="ayuda">No se hace ningún pago ni trámite.${LEJOS ? ' Puede salir cuando quiera.' : ' El ensayo no cuenta en los resultados.'}</p></section>
   ${LEJOS ? '' : `<section class="tarjeta bloque"><div class="titulo-fila"><h2>Los cuatro formularios</h2><a href="panel.html">Ver resultados</a></div><p class="ayuda">Vista previa para el equipo. No guarda datos.</p>
@@ -74,7 +74,7 @@ function sesion(modalidad) {
 // Autorización previa y expresa: la cédula amarilla incluye la huella, que es un dato sensible. Nadie está obligado.
 function permiso() {
   vista('Antes de escanear su cédula', 'Le contamos qué pasa con sus datos.', `<div class="tarjeta angosta"><form class="bloque" novalidate>
-    <ul class="promesas"><li>${icono('escudo')}<span><b>Sus fotos y sus datos no se envían</b>Se usan en este equipo y se borran al terminar.</span></li>${S.medir ? `<li>${icono('reloj')}<span><b>Guardamos tiempos, errores y opiniones</b>También su grupo de edad, su tipo de cédula y el equipo que usa. Con un código al azar, sin su nombre.</span></li>` : ''}<li>${icono('mano')}<span><b>Participar es voluntario</b>La cédula puede mostrar su huella, que es un dato sensible.</span></li></ul>
+    <ul class="promesas"><li>${icono('escudo')}<span><b>Sus fotos, su PDF y sus datos no se envían</b>Se usan en este equipo y se borran al terminar.</span></li>${S.medir ? `<li>${icono('reloj')}<span><b>Guardamos tiempos, errores y opiniones</b>También su grupo de edad, su tipo de cédula y el equipo que usa. Con un código al azar, sin su nombre.</span></li>` : ''}<li>${icono('mano')}<span><b>Participar es voluntario</b>La cédula puede mostrar su huella, que es un dato sensible.</span></li></ul>
     <div class="campo"><label class="casilla"><input type="checkbox" id="si"><span>Autorizo que esta página lea mi cédula en este equipo, solo para esta prueba.</span></label><p class="error" id="e-si" role="alert"></p></div>
     <div class="acciones"><button class="boton ancha">Continuar</button><button type="button" class="enlace" id="sin">No quiero participar</button></div></form></div>`);
   $('form', app).onsubmit = async e => { e.preventDefault(); if (!$('#si').checked) { $('#e-si').textContent = 'Marque la autorización para continuar.'; $('#si').focus(); } else if (S.medir) perfil(); else formulario(); };
@@ -97,14 +97,37 @@ function verSinMedir(k) { S = { id: 'vista', modalidad: 'vista', versiones: [], 
 const bonito = n => n.replace(/\B(?=(\d{3})+$)/g, ' ');
 const cel = n => n.replace(/(\d{3})(\d{3})(\d{4})/, '$1 $2 $3');
 const avanceTareas = () => `<div class="tareas"><span>Tarea ${S.i + 1} de ${S.cola.length}</span><div aria-hidden="true">${S.cola.map((_, i) => `<i class="${i < S.i ? 'hecha' : i === S.i ? 'actual' : ''}"></i>`).join('')}</div></div>`;
+// Las tareas con archivo preguntan primero si lo tiene: no tenerlo también es un resultado. Buscarlo o prepararlo no cuenta en el tiempo.
+const FICHA = {
+  I: ['Suba fotos de su cédula', '¿Tiene una foto de cada lado de su cédula en este equipo?', ['Toque <b>«Adjuntar imágenes»</b> y elija una foto de cada lado.', 'Revise los datos y corrija lo que esté mal.', 'Toque <b>«Terminar»</b>.']],
+  P: ['Suba un PDF de su cédula', '¿Tiene un PDF de su cédula en este equipo?', ['Toque <b>«Adjuntar PDF»</b> y elija el archivo. Sirve a color o en blanco y negro.', 'Revise los datos y corrija lo que esté mal.', 'Toque <b>«Terminar»</b>.']],
+};
 function ficha() {
-  const mano = !!TAREAS[S.cola[S.i]];
+  const k = S.cola[S.i]; S.archivo = ''; if (FICHA[k]) { fichaArchivo(k); return; }
+  const mano = !!TAREAS[k];
   const pasos = mano ? ['Toque <b>«Escriba sus datos manualmente»</b>. Esta vez no escanee.', 'Llene los datos de su cédula.', 'Toque <b>«Terminar»</b>.'] : ['Toque <b>«Escanear documento»</b> y muestre su cédula.', 'Revise sus datos y escriba su celular, correo y dirección reales.', 'Toque <b>«Pagar»</b>. No se cobra nada.'];
   vista(mano ? 'Escriba los datos de su cédula' : 'Escanee su cédula y pague', 'Hágalo a su ritmo normal.', `<div class="tarjeta angosta"><div class="bloque">${avanceTareas()}
     <ol class="guia">${pasos.map(x => `<li><span>${x}</span></li>`).join('')}</ol><button class="boton ancha" id="ya" disabled>Preparando el escáner…</button><p class="ayuda">El tiempo empieza al tocar el botón.</p></div></div>`);
   // El lector se descarga antes de que corra el tiempo.
   Promise.race([prepararLector().catch(() => {}), new Promise(x => setTimeout(x, 45000))]).then(() => { const y = $('#ya'); if (y) { y.disabled = false; y.textContent = 'Empezar tarea'; y.onclick = formulario; } });
 }
+function fichaArchivo(k) {
+  const [titulo, pregunta, pasos] = FICHA[k];
+  vista(titulo, 'Hágalo a su ritmo normal.', `<div class="tarjeta angosta"><form class="bloque" novalidate>${avanceTareas()}<ol class="guia">${pasos.map(x => `<li><span>${x}</span></li>`).join('')}</ol>
+    <fieldset class="campo"><legend>${pregunta}</legend><div class="pila-op">${ARCHIVO.map(o => `<label class="opcion"><input type="radio" name="archivo" value="${o}"><span>${o}</span></label>`).join('')}</div><p class="error" id="e-archivo" role="alert"></p></fieldset>
+    <button class="boton ancha" disabled>Preparando el lector…</button><p class="ayuda">El tiempo empieza al tocar el botón. Si el equipo es prestado, borre sus archivos al terminar.</p></form></div>`);
+  const f = $('form', app), b = $('.boton', f), elegido = () => $('[name=archivo]:checked', f)?.value;
+  const rotulo = () => { if (!b.disabled) b.textContent = elegido() === SIN_ARCHIVO ? 'Saltar esta tarea' : 'Empezar tarea'; };
+  f.onchange = rotulo;
+  f.onsubmit = e => {
+    e.preventDefault(); if (b.disabled) return; S.archivo = elegido() || ''; // Enter envía aunque el botón esté apagado
+    if (!S.archivo) { $('#e-archivo').textContent = 'Elija una opción.'; $('[name=archivo]', f).focus(); return; }
+    if (S.archivo !== SIN_ARCHIVO) { formulario(); return; }
+    T = { k, inicio: new Date().toISOString(), fin: true }; guardar({ ...base(), completo: 'no', metodo: 'ninguno' }); siguiente();
+  };
+  Promise.race([Promise.all([prepararLector(), k === 'P' && prepararPdf()]).catch(() => {}), new Promise(x => setTimeout(x, 45000))]).then(() => { b.disabled = false; rotulo(); });
+}
+const siguiente = () => { S.i++; if (S.i < S.cola.length) ficha(); else confirmar(); };
 
 // ---------- Formulario ----------
 const ICONO = {
@@ -124,7 +147,7 @@ const AVISO = 'Revise bien que este sea su correo. Allí recibirá las notificac
 
 function formulario() {
   const k = S.cola[S.i], P = PROPUESTAS[k] || TAREAS[k], oculto = P.pasos ? 'hidden' : '', num = n => P.pasos || P.doc ? '' : `<i class="num" data-num="${n}" aria-hidden="true">${n}</i>`;
-  T = { k, P, t0: ahora(), inicio: new Date().toISOString(), paso: 1, metodo: '', leyendo: false, leidos: null, trasFalla: '', codigo: null, previo: {}, fuente: '', fallos: 0, escaneo: 0, lectura: 0, doc0: 0, documento: 0, intento: false, camaraFallo: false, captura: '', resolucion: '', cedula: '', ms: {}, ultimoMs: {}, fallasEsc: [], teclas: 0, borra: {}, fallidos: 0, sug: 0, usadas: 0, saltos: 0, regresos: 0, salto: null, pegado: false, via: '', foco: {}, avisos: {}, vistos: {}, eventos: [], correoAceptado: '', direccionAceptada: '', fin: false, soltar() {} };
+  T = { k, P, t0: ahora(), inicio: new Date().toISOString(), paso: 1, metodo: '', leyendo: false, leidos: null, trasFalla: '', codigo: null, previo: {}, fuente: '', fallos: 0, escaneo: 0, lectura: 0, doc0: 0, documento: 0, intento: false, camaraFallo: false, captura: '', resolucion: '', cedula: '', ms: {}, ultimoMs: {}, fallasEsc: [], fallasArch: [], color: '', teclas: 0, borra: {}, fallidos: 0, sug: 0, usadas: 0, saltos: 0, regresos: 0, salto: null, pegado: false, via: '', foco: {}, avisos: {}, vistos: {}, eventos: [], correoAceptado: '', direccionAceptada: '', fin: false, soltar() {} };
   const VALOR = '$121.000', pie = (b, volver, n) => `<div class="pie-paso"><div class="alerta" id="alerta-${n}" role="alert" hidden></div><div class="acciones">${b}${volver ? `<button type="button" class="enlace" data-ir="${volver}">Volver</button>` : ''}</div></div>`;
   vista('Primer pago de su pasaporte', P.doc ? 'Solo los datos del documento.' : 'Tenga a mano el documento del titular. Todo es obligatorio, salvo lo que dice «opcional».', `
   <div class="plano ${P.doc ? 'solo' : ''}"><form class="tarjeta" id="f" novalidate>
@@ -348,12 +371,11 @@ function marcar(m) { $$('.metodo').forEach(b => b.setAttribute('aria-pressed', b
 function metodo(m) {
   const no = t => { marcar(T.metodo); $('#e-metodo').textContent = t; };
   if (!mostrar('autoriza')) { $('#autoriza').focus(); return; }
-  if (S.medir && T.P.doc && m !== 'mano') return no('En esta tarea escriba los datos a mano.');
+  if (S.medir && T.P.doc && m !== T.P.metodo && !T.intento) return no({ mano: 'En esta tarea escriba los datos a mano.', imagenes: 'En esta tarea use «Adjuntar imágenes».', pdf: 'En esta tarea use «Adjuntar PDF».' }[T.P.metodo]);
   if (S.medir && !T.P.doc && m !== 'escanear' && !T.intento) return no('Primero escanee su cédula con «Escanear documento».');
-  if (m === 'pdf') return no('Esta prueba no lee PDF. Use «Escanear documento» o «Adjuntar imágenes».');
   marcar(m); $('#carga').textContent = ''; $('#e-metodo').textContent = ''; T.doc0 ||= ahora();
   if (m === 'mano') { if (T.trasFalla === 'sin resolver') T.trasFalla = 'escribió a mano'; T.metodo = 'mano'; T.leyendo = false; T.leidos = null; T.fuente = ''; $('#lectura').hidden = $('#ficha-doc').hidden = true; $('#datos').hidden = $('#campos').hidden = $('#caja-lugar').hidden = false; mostrar('metodo', false); cerrarCaptura('Usar otra opción'); $('#numero').focus(); refrescar(); return; }
-  if (m === 'escanear') camara([0, 1]); else adjuntar();
+  if (m === 'escanear') camara([0, 1]); else if (m === 'pdf') adjuntarPdf(); else adjuntar();
 }
 async function camara(caras) {
   const F = T, t = ahora(); caras.forEach(i => { F.previo[i] = undefined; });
@@ -361,7 +383,7 @@ async function camara(caras) {
   const r = await escanear(caras, (i, imagen) => i === 0 ? F.previo[0] = leerTexto(imagen).catch(() => '').then(t => { if (/nuip/i.test(t)) F.cedula = 'digital'; return t; }) : undefined);
   F.escaneo += ahora() - t; if (T !== F || F.fin) return;
   F.cedula ||= r.elegida; F.resolucion = r.resolucion || F.resolucion; F.ultimoMs = r.ms; Object.entries(r.ms).forEach(([k, v]) => { F.ms[k] = (F.ms[k] || 0) + v; });
-  if (r.sinCamara) { F.fallasEsc.push('Cámara: ' + r.sinCamara); F.camaraFallo = F.intento = true; marcar(F.metodo); $('#e-metodo').textContent = 'No pudimos abrir la cámara. Permita su uso en el navegador e intente otra vez, o use «Adjuntar imágenes».'; return; }
+  if (r.sinCamara) { F.fallasEsc.push('Cámara: ' + r.sinCamara); F.camaraFallo = F.intento = true; marcar(F.metodo); $('#e-metodo').textContent = 'No pudimos abrir la cámara. Permita su uso en el navegador e intente otra vez, o adjunte imágenes o un PDF.'; return; }
   if (r.cancelado) { F.fallasEsc.push('Canceló el escaneo'); marcar(F.metodo); return; }
   if (F.trasFalla === 'sin resolver') F.trasFalla = 'repitió la foto';
   F.captura = r.manual || F.captura === 'manual' ? 'manual' : 'automática'; if (r.codigo) F.codigo = r.codigo;
@@ -373,9 +395,22 @@ function adjuntar() {
   F.previo = {}; F.codigo = null;
   $$('#carga input').forEach(x => { x.onchange = async () => {
     const i = +x.dataset.cara, c = x.closest('.cara');
-    try { fotos[i] = await desdeArchivo(x.files[0]); c.classList.add('lista'); $('small', c).textContent = 'Imagen cargada'; } catch { $('small', c).textContent = 'No es una imagen. Elija otra.'; return; }
+    try { fotos[i] = await desdeArchivo(x.files[0]); c.classList.remove('mala'); c.classList.add('lista'); $('small', c).textContent = 'Imagen cargada'; } catch { if (!x.files[0] || T !== F) return; delete fotos[i]; c.classList.remove('lista'); noAbrio(c, 'formato no compatible', 'No pudimos abrir esta imagen. Use una en JPG o PNG.'); return; }
     if (T === F && !F.fin && fotos[0] && fotos[1]) { $('#carga').textContent = ''; F.escaneo += ahora() - t; leerDocumento('imagenes', fotos); }
   }; });
+}
+// Un archivo que no abre también es un intento: habilita las demás opciones.
+function noAbrio(c, causa, texto) { T.fallasArch.push(causa); T.intento = true; c.classList.add('mala'); const s = $('small', c); s.setAttribute('role', 'alert'); s.textContent = texto; }
+function adjuntarPdf() {
+  const F = T, t = ahora(); F.previo = {}; F.codigo = null; prepararPdf().catch(() => {});
+  $('#carga').innerHTML = '<p class="rotulo">Cargar PDF del documento:</p><label class="cara"><b>PDF con los dos lados</b><small>A color o en blanco y negro. Si tiene un PDF por lado, elija los dos.</small><input type="file" accept="application/pdf,.pdf" multiple></label>';
+  const x = $('#carga input'), c = x.closest('.cara');
+  x.onchange = async () => {
+    const l = [...x.files]; if (!l.length) return; $('small', c).textContent = 'Abriendo el PDF…'; let hojas;
+    try { hojas = await abrirPdf(l); } catch (e) { if (T === F && !F.fin) noAbrio(c, 'PDF ' + e.message, e.message === 'con clave' ? 'Este PDF tiene clave. Suba uno sin clave.' : 'No pudimos abrir este archivo. Revise que sea un PDF.'); return; }
+    if (T !== F || F.fin || F.metodo === 'mano') return;
+    $('#carga').textContent = ''; F.escaneo += ahora() - t; leerDocumento('pdf', hojas);
+  };
 }
 // Con el dato listo, las opciones de captura se recogen: solo queda un enlace para volver a ellas.
 function cerrarCaptura(texto) {
@@ -396,21 +431,22 @@ async function leerDocumento(m, fotos) {
   const l = $('#lectura'), F = T, t = ahora();
   F.metodo = m; $('#captura').hidden = true; F.leyendo = F.intento = true; F.vistos.metodo = undefined; $('#datos').hidden = true;
   l.hidden = false; l.className = 'aviso leyendo'; l.textContent = F.P.pasos ? 'Leyendo su cédula…' : 'Leyendo su cédula. No espere: siga con su contacto.';
-  const { datos: d, fuente, repetir } = await leerCedula(fotos, F.codigo, F.previo).catch(() => ({ datos: null, repetir: [0, 1] }));
-  fotos[0] = fotos[1] = null; // las fotos se borran apenas se leen
+  const { datos: d, fuente, repetir, grises } = await (m === 'escanear' ? leerCedula(fotos, F.codigo, F.previo) : leerArchivos(Object.values(fotos))).catch(() => ({ datos: null, repetir: [0, 1] }));
+  if (Array.isArray(fotos)) fotos.length = 0; else fotos[0] = fotos[1] = null; // las fotos se borran apenas se leen
   if (T !== F || F.fin || F.metodo !== m) return;
+  if (grises !== undefined) F.color = grises ? 'blanco y negro' : 'color';
   F.lectura += ahora() - t; F.leyendo = false;
   if (fuente) F.cedula = fuente === 'código de barras' ? 'amarilla' : fuente === 'MRZ' ? 'digital' : F.cedula; // lo leído manda sobre lo que se tocó
   if (repetir.length) {
-    $('#captura').hidden = false; F.metodo = ''; F.fallos++; F.trasFalla = 'sin resolver'; if (m === 'escanear') F.fallasEsc.push(`${repetir.length === 2 ? 'Ambos lados' : repetir[0] ? 'Reverso' : 'Frente'}: ${causa(F.ultimoMs, F.resolucion)}`); F.eventos.push({ c: 'metodo', tipo: 'falló la lectura', t: ahora() }); F.avisos.metodo = (F.avisos.metodo || 0) + 1;
-    l.className = 'aviso'; l.innerHTML = `<strong>No pudimos leer ${repetir.length === 2 ? 'su cédula' : repetir[0] ? 'la parte trasera' : 'la parte frontal'}.</strong> Acérquela, evite los reflejos y no la mueva.<br>`;
-    l.append(crear(m === 'imagenes' ? 'Elegir otras imágenes' : repetir.length === 2 ? 'Escanear otra vez' : 'Repetir esa parte', 'boton mini', () => { if (m === 'imagenes') metodo(m); else camara(repetir); }), ' ', crear('Escribir los datos', 'enlace', () => metodo('mano')));
+    $('#captura').hidden = false; F.metodo = ''; F.fallos++; F.trasFalla = 'sin resolver'; const lado = repetir.length === 2 ? 'Ambos lados' : repetir[0] ? 'Reverso' : 'Frente'; if (m === 'escanear') F.fallasEsc.push(`${lado}: ${causa(F.ultimoMs, F.resolucion)}`); else F.fallasArch.push(`${lado}: no se leyó`); F.eventos.push({ c: 'metodo', tipo: 'falló la lectura', t: ahora() }); F.avisos.metodo = (F.avisos.metodo || 0) + 1;
+    l.className = 'aviso'; l.innerHTML = `<strong>No pudimos leer ${repetir.length === 2 ? 'su cédula' : repetir[0] ? 'la parte trasera' : 'la parte frontal'}.</strong> ${{ escanear: 'Acérquela, evite los reflejos y no la mueva.', imagenes: 'Use fotos nítidas, de cerca y sin reflejos.', pdf: 'Use un PDF más nítido, con los dos lados.' }[m]}<br>`;
+    l.append(crear(m === 'imagenes' ? 'Elegir otras imágenes' : m === 'pdf' ? 'Elegir otro PDF' : repetir.length === 2 ? 'Escanear otra vez' : 'Repetir esa parte', 'boton mini', () => { if (m !== 'escanear') metodo(m); else camara(repetir); }), ' ', crear('Escribir los datos', 'enlace', () => metodo('mano')));
     return;
   }
   F.documento = ahora() - F.doc0; F.leidos = d; F.fuente = fuente; F.previo = {}; F.codigo = null;
   const foco = document.activeElement, antes = foco.getBoundingClientRect().top;
   Object.entries(d).forEach(([i, v]) => { $('#' + i).value = v; });
-  $('#datos').hidden = false; l.hidden = true; fichaDoc(d); cerrarCaptura('Escanear otra vez');
+  $('#datos').hidden = false; l.hidden = true; fichaDoc(d); cerrarCaptura(m === 'escanear' ? 'Escanear otra vez' : 'Usar otro archivo');
   mostrar('metodo', false); if (d.lugar) mostrar('lugar', false); else F.eventos.push({ c: 'lugar', tipo: 'el escáner no lo leyó', t: ahora() }); refrescar();
   scrollBy(0, foco.getBoundingClientRect().top - antes); // los datos aparecen arriba: evita que salte lo que está escribiendo
 }
@@ -427,7 +463,7 @@ function letra() {
   if (SISTEMA === 'iOS') { x.style.font = '-apple-system-body'; n = Math.max(n, parseFloat(getComputedStyle(x).fontSize) / 17); }
   x.remove(); return Math.round(100 * n) || 100;
 }
-const base = () => ({ sesion: S.id, participante: S.codigo, orden: S.orden, inicio: T.inicio, propuesta: T.k, posicion: S.i + 1, modalidad: S.modalidad, dispositivo: EQUIPO, sistema: SISTEMA, navegador: navegador(UA), edad: S.edad, ayuda: S.ayuda, letra: S.letra });
+const base = () => ({ sesion: S.id, participante: S.codigo, orden: S.orden, inicio: T.inicio, propuesta: T.k, posicion: S.i + 1, modalidad: S.modalidad, dispositivo: EQUIPO, sistema: SISTEMA, navegador: navegador(UA), edad: S.edad, ayuda: S.ayuda, letra: S.letra, ...(S.archivo && { archivo: S.archivo }) });
 const DATOS = ['numero', 'nombres', 'apellidos', 'dia', 'mes', 'anio', 'lugar', 'celular', 'correo', 'direccion', 'via', 'via1', 'via2', 'placa', 'otra', 'abierta'];
 function terminar(completo) {
   if (!T || T.fin) return;
@@ -439,7 +475,7 @@ function terminar(completo) {
   const fila = {
     ...base(), metodo: T.metodo || 'ninguno', completo: si(completo), s_neto: seg(total), s_documento: completo ? seg(documento) : '', s_escaneo: seg(T.escaneo), s_lectura: seg(T.lectura), s_tecleo: seg(suma(T.foco)),
     teclas: T.teclas, borrados: suma(T.borra), avisos: suma(T.avisos), intentos_fallidos: T.fallidos, sugerencias: T.sug, sugerencias_usadas: T.usadas, saltos: T.saltos, regresos: T.regresos,
-    correo2_pegado: T.P.doble ? si(T.pegado) : '', via_abreviada: T.via, via_lectura: T.fuente, fallos_lectura: T.intento ? T.fallos : '', tras_falla: T.trasFalla, camara_fallo: T.P.doc ? '' : si(T.camaraFallo), captura: T.captura, cedula: T.cedula, resolucion: T.resolucion, fallas_escaneo: T.fallasEsc.join('|'), ...Object.fromEntries(ESTORBOS.map(([k]) => ['esc_' + k, T.resolucion ? seg(T.ms[k] || 0) : ''])),
+    correo2_pegado: T.P.doble ? si(T.pegado) : '', via_abreviada: T.via, via_lectura: T.fuente, fallos_lectura: T.intento ? T.fallos : '', tras_falla: T.trasFalla, camara_fallo: T.P.doc ? '' : si(T.camaraFallo), captura: T.captura, cedula: T.cedula, resolucion: T.resolucion, fallas_escaneo: T.fallasEsc.join('|'), archivo_color: T.color, fallas_archivo: T.fallasArch.join('|'), ...Object.fromEntries(ESTORBOS.map(([k]) => ['esc_' + k, T.resolucion ? seg(T.ms[k] || 0) : ''])),
     datos_malos: '', doc_malos: '', cuales_malos: '', correo_bien: '', direccion_bien: '', error_lectura_corregido: '', facilidad: '',
     errores: T.eventos.map(x => [x.c, x.tipo, 'aviso', x.s ?? ''].join('~')).join('|'),
   };
@@ -448,7 +484,7 @@ function terminar(completo) {
   if (completo) S.versiones.push({ fila, campos: T.P.doc ? CAMPOS_DOC : [...CAMPOS_DOC, 'celular', 'correo', 'direccion'], final: Object.fromEntries(DATOS.map(k => [k, d[k]])), leidos: T.leidos, fuente: T.fuente });
   guardar({ ...fila });
   vista('¿Qué tan fácil fue?', 'Piense solo en la tarea que acaba de hacer.', `<div class="tarjeta angosta"><div class="bloque">${avanceTareas()}<div class="escala" role="group" aria-label="De 1, muy difícil, a 7, muy fácil">${[1, 2, 3, 4, 5, 6, 7].map(n => `<button type="button">${n}</button>`).join('')}</div><div class="extremos"><span>1 = muy difícil</span><span>7 = muy fácil</span></div></div></div>`);
-  $$('.escala button').forEach(b => { b.onclick = () => { fila.facilidad = +b.textContent; guardar({ ...fila }); S.i++; if (S.i < S.cola.length) ficha(); else confirmar(); }; });
+  $$('.escala button').forEach(b => { b.onclick = () => { fila.facilidad = +b.textContent; guardar({ ...fila }); siguiente(); }; });
 }
 // Al terminar se comparan las tareas entre sí y se completa la calidad de cada una. Solo se envía el tipo de error.
 function calificar(confirmadas) {
@@ -486,10 +522,10 @@ function confirmar() {
 }
 // La preferencia se pregunta por bloque: a alguien le puede gustar la dirección de una propuesta y el correo de otra.
 const PREGUNTA = { documento: '¿Cómo prefiere dar los datos de su cédula?', correo: '¿Cómo prefiere escribir su correo?', direccion: '¿Cómo prefiere escribir su dirección?', pasos: '¿Cómo prefiere ver el formulario?' };
-const MUESTRA = { 'Campo abierto': 'En un solo campo, que la organiza solo', Casillas: 'En casillas separadas', 'Una página': 'Todo en una página', 'Tres pasos': 'En tres pasos' };
+const MUESTRA = { 'Campo abierto': 'En un solo campo, que la organiza solo', Casillas: 'En casillas separadas', 'Una página': 'Todo en una página', Escanear: 'Escanear con la cámara', 'Tres pasos': 'En tres pasos' };
 // Dibujo corto de cada opción, para que la persona recuerde cuál era cuál.
 const DIBUJO = (svg => ({
-  Escanear: svg('<rect x="22" y="6" width="56" height="36" rx="4" class="hoja"/>' + caja(28, 13, 24, 4) + caja(28, 21, 18, 4) + caja(58, 13, 14, 20, 'tono')), 'Escribir a mano': svg([6, 19, 32].map(y => caja(12, y, 76, 9)).join('')),
+  Escanear: svg('<rect x="22" y="6" width="56" height="36" rx="4" class="hoja"/>' + caja(28, 13, 24, 4) + caja(28, 21, 18, 4) + caja(58, 13, 14, 20, 'tono')), 'Subir fotos': svg([10, 54].map(x => `<rect x="${x}" y="10" width="36" height="28" rx="3" class="hoja"/>` + caja(x + 5, 16, 10, 16, 'tono') + caja(x + 19, 16, 12, 4) + caja(x + 19, 24, 12, 4)).join('')), 'Subir un PDF': svg('<rect x="32" y="3" width="36" height="42" rx="3" class="hoja"/>' + caja(38, 9, 24, 13, 'tono') + caja(38, 26, 24, 13, 'tono')), 'Escribir a mano': svg([6, 19, 32].map(y => caja(12, y, 76, 9)).join('')),
   'Una vez': svg(caja(12, 19, 76, 10, 'tono')), 'Dos veces': svg(caja(12, 11, 76, 10, 'tono') + caja(12, 27, 76, 10, 'tono')),
   'Campo abierto': svg(caja(12, 19, 76, 10, 'tono')), Casillas: svg([12, 37, 55, 73].map((x, i) => caja(x, 19, i ? 15 : 22, 10, 'tono')).join('')),
   'Una página': svg('<rect x="34" y="3" width="32" height="42" rx="3" class="hoja"/>' + [8, 16, 24].map(y => caja(39, y, 22, 5)).join('') + caja(39, 35, 22, 5, 'lleno')),
@@ -497,7 +533,7 @@ const DIBUJO = (svg => ({
 }))(x => `<svg viewBox="0 0 100 48" aria-hidden="true">${x}</svg>`);
 function opinion(confirmadas) {
   const ultima = S.versiones.at(-1)?.fila; if (!ultima) { gracias(confirmadas); return; }
-  vista('¿Qué le gustó más?', 'Última pantalla. Responda cada parte.', `<div class="tarjeta angosta"><form class="bloque" novalidate>${DECISIONES.map(d => `<fieldset class="campo"><legend>${PREGUNTA[d.id]}</legend><div class="opciones">${[d.a[0], d.b[0]].map(o => `<label class="opcion baja"><input type="radio" name="p-${d.id}" value="${o}"><span>${DIBUJO[o]}${MUESTRA[o] || o}</span></label>`).join('')}</div></fieldset>`).join('')}
+  vista('¿Qué le gustó más?', 'Última pantalla. Responda cada parte.', `<div class="tarjeta angosta"><form class="bloque" novalidate>${DECISIONES.map(d => `<fieldset class="campo"><legend>${PREGUNTA[d.id]}</legend><div class="opciones">${(d.id === 'documento' ? METODOS.map(x => x[0]) : [d.a[0], d.b[0]]).map(o => `<label class="opcion baja"><input type="radio" name="p-${d.id}" value="${o}"><span>${DIBUJO[o]}${MUESTRA[o] || o}</span></label>`).join('')}</div></fieldset>`).join('')}
     <fieldset class="campo"><legend>¿Qué tan fácil fue escanear su cédula en este ${EQUIPO}?</legend><div class="escala notas">${[1, 2, 3, 4, 5, 6, 7].map(n => `<label><input type="radio" name="p-escaneo" value="${n}"><span>${n}</span></label>`).join('')}</div><div class="extremos"><span>1 = muy difícil</span><span>7 = muy fácil</span></div></fieldset>
     <div class="campo"><label for="comentario">Comentarios adicionales (opcional)</label><span class="ayuda" id="a-com">¿Qué le estorbó, qué le gustó o qué cambiaría? No escriba datos personales.</span><textarea id="comentario" rows="4" maxlength="1000" aria-describedby="a-com"></textarea></div>
     <p class="error" id="e-op" role="alert"></p><button class="boton ancha">Terminar</button></form></div>`);

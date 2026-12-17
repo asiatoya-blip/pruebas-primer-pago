@@ -130,7 +130,8 @@ a.boton { display:inline-flex; align-items:center; text-decoration:none; }
 .metodo[aria-pressed=true] { border-color:var(--azul); box-shadow:0 0 0 1px var(--azul); } .metodo[aria-pressed=true] i { background:var(--azul); color:#fff; }
 #carga:empty { display:none; }
 .caras { display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-top:.5rem; }
-.cara { min-height:110px; border:1.5px dashed var(--azul-medio); border-radius:10px; background:var(--celeste-2); color:var(--azul); cursor:pointer; padding:1rem; } .cara b,.cara small { display:block; } .cara input { width:100%; margin-top:.5rem; font-size:.875rem; }
+.cara { display:block; min-height:110px; border:1.5px dashed var(--azul-medio); border-radius:10px; background:var(--celeste-2); color:var(--azul); cursor:pointer; padding:1rem; } .cara b,.cara small { display:block; } .cara input { width:100%; margin-top:.5rem; font-size:.875rem; }
+.cara.mala { background:var(--rojo-claro); border-color:var(--rojo); color:var(--rojo); }
 .cara.lista { background:var(--verde-claro); border:1.5px solid var(--verde); color:var(--verde); padding:1rem; }
 .leyendo::before { content:""; display:inline-block; width:18px; height:18px; margin-right:.6rem; vertical-align:-3px; border:3px solid var(--azul); border-right-color:transparent; border-radius:50%; animation:giro 1s linear infinite; }
 @keyframes giro { to { transform:rotate(1turn); } }

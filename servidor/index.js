@@ -2,7 +2,7 @@
 import { COLUMNAS, CODIGO } from '../logica.js';
 
 const ORIGENES = ['https://asiatoya-blip.github.io', 'http://127.0.0.1:8787'];
-const TAREAS = ['A', 'B', 'C', 'D', 'E', 'F', 'M'], MAXIMO = 12000;
+const TAREAS = ['A', 'B', 'C', 'D', 'E', 'F', 'M', 'I', 'P'], MAXIMO = 12000;
 
 // Devuelve la fila limpia o null. El envío es público: solo pasan columnas conocidas, cortas y bien formadas.
 export function limpiar(f) {
