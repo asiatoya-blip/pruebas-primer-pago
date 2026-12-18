@@ -135,6 +135,7 @@ Nunca se guardan las fotos, los datos del formulario, el nombre ni la dirección
 ## Límites
 
 - El código de barras ya leyó una cédula amarilla real. Falta confirmar la captura automática en varios celulares y la cédula digital.
+- Hasta el 18 de diciembre de 2026 la página no entendía direcciones como «av kr 24 # 72 10 sur» ni avenidas con nombre. Los errores de dirección de las sesiones anteriores pueden ser de la página, no de la persona.
 - Si alguien escribe mal un dato igual en todas las tareas, la prueba no puede detectarlo.
 - Solo cédula de ciudadanía. No lee cédula de extranjería.
 - Fotos y PDF se probaron solo con muestras ficticias de diseño simple (295 de 300 con todos los datos bien). Una fotocopia real tiene trama de fondo y puede fallar más.

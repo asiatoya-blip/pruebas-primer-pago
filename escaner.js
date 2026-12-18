@@ -1,5 +1,5 @@
 // Escáner de cédula a pantalla completa. Guía a la persona, toma la foto sola cuando sirve y busca el código mientras encuadra.
-import { buscarCodigo, GIROS } from './lector.js?v=20261217e';
+import { buscarCodigo, GIROS } from './lector.js?v=20261218a';
 
 const CARA = [['Parte frontal', 'Lado con su fotografía'], ['Parte trasera', 'Lado con el código o las líneas de texto']];
 const MARGEN = 1.1; // se guarda un 10 % más que el marco, por si la cédula quedó un poco salida

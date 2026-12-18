@@ -64,7 +64,7 @@ export function sugerirCorreo(v) {
 }
 // Abreviaturas y errores frecuentes. Las palabras largas también se reconocen por parecido.
 const VIAS = {
-  Calle: 'calle cll cl clle kll kl call cale caye kalle cllle',
+  Calle: 'calle c cll cl clle kll kl call cale caye kalle cllle',
   Carrera: 'carrera cra kra cr kr k crr krr carr carera karrera carrea crra',
   Avenida: 'avenida av ave avda avd avn abenida',
   Diagonal: 'diagonal dg diag dig dgn dgl',
@@ -74,6 +74,9 @@ const VIAS = {
   Autopista: 'autopista aut autop au',
 };
 export const TIPOS_VIA = Object.keys(VIAS);
+// Las que se ofrecen en casillas.
+export const LISTA_VIAS = ['Calle', 'Carrera', 'Avenida', 'Avenida Calle', 'Avenida Carrera', ...TIPOS_VIA.slice(3)];
+const CON_NOMBRE_PROPIO = /^(Avenida|Autopista|Circunvalar)$/; // «Avenida Boyacá»: la primera casilla puede no llevar números
 export function tipoVia(palabra) {
   const w = plano(palabra).replace(/\./g, '');
   const exacta = TIPOS_VIA.find(v => VIAS[v].split(' ').includes(w));
@@ -81,22 +84,56 @@ export function tipoVia(palabra) {
   const d = TIPOS_VIA.map(v => [distancia(w, plano(v)), v]).sort((a, b) => a[0] - b[0]);
   return d[0][0] <= 2 && d[0][0] < d[1][0] ? d[0][1] : null;
 }
-const NUM = '(\\d{1,3}(?!\\d)(?:\\s?[a-z](?![a-z]))?(?:\\s?bis(?:\\s?[a-z](?![a-z]))?)?(?:\\s(?:sur|norte|este|oeste))?)';
-const FORMA = new RegExp(`^${NUM}\\s*(?:#|-|con)?\\s*${NUM}\\s*-?\\s*(\\d{1,3}(?:\\s(?:sur|norte|este|oeste))?)(?!\\d)[\\s,.-]*(.*)$`);
-// Devuelve { texto, via, via1, via2, placa, resto, escrita }, { texto, libre } si es rural, o { falta }.
+// Avenida Carrera y Avenida Calle son un tipo de vía propio: «av kr 24», «avcra24», «AK 24», «AC 26».
+let AVENIDA = /^(?:avenida|avda|avd|avn|ave|av)[.\s]*([a-z]+)[.\s]*(?=\d)/;
+function viaDe(t) {
+  let m = t.match(/^(ak|ac)[.\s]*(?=\d)/);
+  if (m) return { via: m[1] === 'ak' ? 'Avenida Carrera' : 'Avenida Calle', largo: m[0].length };
+  // Aquí no se acepta un parecido lejano: «av cali 80» es la Avenida Cali, no una Avenida Calle.
+  m = t.match(AVENIDA);
+  let dos = m && ['Calle', 'Carrera'].find(function (v) { return VIAS[v].split(' ').indexOf(m[1]) >= 0 || (m[1].length > 4 && distancia(m[1], plano(v)) <= 1); });
+  if (dos) return { via: 'Avenida ' + dos, largo: m[0].length };
+  m = t.match(/^([a-z]+)[.\s]*/);
+  let una = m && tipoVia(m[1]);
+  return una ? { via: una, largo: m[0].length } : null;
+}
+// Número de vía: 24 · 22A · 71G Bis A · 10 Sur · 50FF · 72F1. La «n» suelta es Norte solo si sigue # o guion; si sigue un número, es «número».
+let LADO = '(?:\\s?(?:sur|norte|este|oeste)(?![a-z]))?';
+let NUM = '\\d{1,3}(?!\\d)(?:[a-z]{1,2}\\d{1,2}(?=\\s*[-#])|(?!no\\W?\\d)[a-z]{1,2}(?![a-z])|\\s(?:[a-mo-xz]|n(?=\\s*[-#]))(?![a-z]))?' + LADO + '(?:\\s?bis(?:\\s?[a-z](?![a-z]))?)?' + LADO;
+let PLACA = '\\d{1,3}(?!\\d)(?:[a-z](?![a-z\\d]))?(?:\\s?(?:sur|norte|este|oeste)(?![a-z])|\\s[sne](?=\\s*(?:,|$)))?';
+let SEP = '(?:[\\s#°º.-]|(?:numeral|numero|num|nro|no|n|con|guion)(?![a-z]))*';
+let FORMA = new RegExp('^(' + NUM + ')' + SEP + '(?:(?!bis|sur|norte|este|oeste)([a-z]+)[.\\s]*)?(' + NUM + ')' + SEP + '(' + PLACA + ')(?![\\da-z])[\\s,.-]*');
+let CON_NOMBRE = new RegExp('^' + SEP + '(' + NUM + ')' + SEP + '(' + PLACA + ')(?![\\da-z])[\\s,.-]*');
+let LIBRE = /^(vereda|vda|finca|fca|hacienda|parcela|parcelacion|km|kilometro|via|corregimiento|inspeccion|manzana|mz|mza|supermanzana|barrio|urbanizacion|urb|ciudadela|cdla|caserio|resguardo|asentamiento|sector|lote)\b/;
+let mayuscula = function (c) { return c.replace(/^./, function (x) { return x.toUpperCase(); }); };
+// «7 a» → 7A · «71g bis a» → 71G Bis A · «10 s» → 10 Sur (solo en la placa)
+function ordenarNumero(x, placa) {
+  if (placa) x = x.replace(/\s?s$/, ' sur').replace(/\sn$/, ' norte').replace(/\se$/, ' este');
+  return x.replace(/(\d)\s+(?=[a-z](?![a-z]))/, '$1').replace(/^\d+[a-z]{1,2}\d*(?![a-z])/, function (c) { return c.toUpperCase(); })
+    .replace(/\s*(bis|sur|norte|este|oeste)(?![a-z]{2})/g, function (_, c) { return ' ' + mayuscula(c); }).replace(/ Bis\s?([a-z])$|( Bis)\s?([a-z])(?= )/, function (_, a, b, c) { return ' Bis ' + (a || c).toUpperCase(); }).trim();
+}
+// «cll 15 13 20 apto 301» → { texto: 'Calle 15 # 13 - 20, apto 301', via, via1, via2, placa, resto, escrita }. `escrita` es solo cómo abrevió el tipo de vía. Rural o manzana: { libre, texto }. Si no se entiende: { falta }.
 export function interpretarDireccion(v) {
-  const t = plano(v || ''), limpio = (v || '').trim().replace(/\s+/g, ' ');
+  // `t` y `limpio` tienen el mismo largo: se reconoce en `t` y los nombres y complementos se copian de `limpio`, con sus tildes.
+  let limpio = (v || '').normalize('NFC').replace(/[–—−]/g, '-').replace(/\s+/g, ' ').trim(), t = plano(limpio);
   if (!t) return { falta: 'vacia' };
-  if (/^(vereda|vda|finca|fca|km|kilometro|corregimiento|manzana|mz|barrio|caserio|resguardo)\b/.test(t)) return { libre: true, texto: limpio };
-  const m = t.match(/^([a-z]+)\.?\s*(.*)$/), via = m && tipoVia(m[1]);
-  if (!via) return { falta: 'via' };
-  const resto = m[2].replace(/\b(?:numero|num|nro|no|n)\b\.?\s*[°º]?|[°º]/g, ' # ').replace(/[#\s]*#[#\s]*/g, ' # ').replace(/[–—]/g, '-').trim();
-  const f = resto.match(FORMA);
-  if (!f) return { falta: 'numeros', via };
-  const n = x => x.replace(/(\d)\s+(?=[a-z](?![a-z]))/g, '$1').replace(/(\d)([a-z])(?![a-z])/g, (_, a, b) => a + b.toUpperCase()).replace(/\b(bis|sur|norte|este|oeste)\b/g, c => c[0].toUpperCase() + c.slice(1)).trim();
-  const r = { via, via1: n(f[1]), via2: n(f[2]), placa: n(f[3]), escrita: m[1] };
-  const extra = f[4] ? limpio.slice(-f[4].length) : '';
-  return { ...r, resto: extra, texto: `${via} ${r.via1} # ${r.via2} - ${r.placa}${extra ? ', ' + extra : ''}` };
+  if (t.length !== limpio.length) limpio = t;
+  if (LIBRE.test(t)) return { libre: true, texto: limpio };
+  let h = viaDe(t);
+  if (!h) return { falta: 'via' };
+  const escrita = t.slice(0, h.largo).replace(/[.\s]+/g, ' ').trim();
+  let resto = t.slice(h.largo), original = limpio.slice(h.largo), f = resto.match(FORMA), uno, dos, placa, fin;
+  // Entre los dos números solo puede ir otra vía («calle 72 cra 10 34»), nunca una palabra cualquiera.
+  if (f && (!f[2] || /^(Calle|Carrera|Avenida|Diagonal|Transversal)/.test(tipoVia(f[2]) || ''))) { uno = ordenarNumero(f[1]); dos = f[3]; placa = f[4]; fin = f[0].length; }
+  else if (/^(Avenida|Autopista|Circunvalar)$/.test(h.via)) {
+    // Con nombre: «av boyacá # 12-34», «avenida 1 de mayo # 50-10», «autopista norte # 108-27».
+    let n = resto.match(/^(?:\d{1,2} de [a-z]+|[a-z][a-z ]*?)(?=\s*(?:[\d#]|(?:numero|num|nro|no)[^a-z]))/), hasta = n ? n[0].length : 0;
+    f = (n || h.via === 'Circunvalar') && resto.slice(hasta).match(CON_NOMBRE);
+    if (f) { uno = original.slice(0, hasta).split(' ').map(function (p) { return /^(de|del|la|las|los|el|y)$/i.test(p) && p !== original.split(' ')[0] ? p.toLowerCase() : mayuscula(p.toLowerCase()); }).join(' '); dos = f[1]; placa = f[2]; fin = hasta + f[0].length; }
+  }
+  if (!placa) return /\b(km|kilometro)\b/.test(t) ? { libre: true, texto: limpio } : { falta: 'numeros', via: h.via };
+  let extra = original.slice(fin), via2 = ordenarNumero(dos); placa = ordenarNumero(placa, true);
+  return { via: h.via, escrita, via1: uno, via2: via2, placa: placa, resto: extra, texto: h.via + (uno ? ' ' + uno : '') + ' # ' + via2 + ' - ' + placa + (extra ? ', ' + extra : '') };
 }
 const MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
@@ -157,7 +194,7 @@ export function validar(campo, v, todo = {}, hoy = new Date()) {
       const c = ['via', 'via1', 'via2', 'placa'].map(k => (todo[k] || '').trim());
       if (c[0] === RURAL) return (todo.otra || '').trim().length > 4 ? null : falla('vacío', 'Escriba cómo se llega: vereda, finca o kilómetro.');
       if (c.every(x => !x)) return falla('vacío', 'Complete la dirección.');
-      return c[0] && c.slice(1).every(x => /\d/.test(x)) ? null : falla('dirección incompleta', 'Complete el tipo de vía y los tres números.');
+      return c[0] && c.slice(2).every(x => /\d/.test(x)) && (CON_NOMBRE_PROPIO.test(c[0]) ? c[1] || c[0] === 'Circunvalar' : /\d/.test(c[1])) ? null : falla('dirección incompleta', 'Complete el tipo de vía y los tres números.');
     }
     case 'pasaporte': return t ? null : falla('vacío', 'Elija el pasaporte.');
     case 'metodo': if (todo.leyendo) return falla('espera', 'Espere un momento: aún leemos el documento.'); return t ? null : falla('vacío', 'Escanee el documento, adjúntelo o escriba los datos.');
@@ -241,7 +278,8 @@ export function valor(d, c) {
   if (c === 'fecha') return ['dia', 'mes', 'anio'].map(k => +d[k] || '').join('/');
   if (c === 'lugar') return municipio(t(c)) || t(c);
   if (c === 'celular') return celular(t(c));
-  if (c === 'direccion') { const x = d.abierta ? interpretarDireccion(d.direccion) : d; return plano(x.via && x.via !== RURAL ? [x.via, x.via1, x.via2, x.placa].join(' ') : d.abierta ? t(c) : t('otra')); }
+  // En casillas se lee igual que abierta: «12 a» y «12A» son el mismo dato.
+  if (c === 'direccion') { const leida = interpretarDireccion(d.abierta ? d.direccion : d.via === RURAL ? '' : `${d.via} ${d.via1} # ${d.via2} - ${d.placa}`), x = d.abierta || leida.placa ? leida : d; return plano(x.via && x.via !== RURAL ? [x.via, x.via1, x.via2, x.placa].join(' ') : d.abierta ? t(c) : t('otra')); }
   return t(c);
 }
 // Las tildes no cuentan: el código de la cédula no las trae. La eñe sí, si la referencia la tiene.

@@ -179,3 +179,19 @@ test('orden de las formas: puesto promedio por persona', () => {
   assert.deepEqual(M.map(m => m.puesto), [3.5, 1.5, 1.5, 3.5]); assert.equal(M[0].ordenaron, 2); assert.equal(M[2].votos, 1);
   assert.equal(metodos([fila({ sesion: 'c', propuesta: 'M', prefiere_documento: 'Escanear' })])[0].puesto, null);
 });
+test('direcciones complejas de varias ciudades', async () => {
+  const { default: casos } = await import('./direcciones.prueba.js'); const { LISTA_VIAS } = await import('./logica.js');
+  for (const [a, b] of casos) {
+    const r = interpretarDireccion(a);
+    if (b === null) assert.ok(r.falta, `${a}: no se debe adivinar`);
+    else if (b === 'igual') assert.deepEqual([r.libre, r.texto], [true, a]);
+    else {
+      assert.equal(r.texto, b, a); assert.equal(interpretarDireccion(b).texto, b, 'estable: ' + b);
+      assert.doesNotMatch(r.escrita, /\d/, 'solo se guarda la abreviatura');
+      // La misma dirección en casillas es válida y cuenta como el mismo dato.
+      const casillas = { via: r.via, via1: r.via1.toLowerCase(), via2: r.via2, placa: r.placa };
+      assert.ok(LISTA_VIAS.includes(r.via)); assert.equal(validar('direccion', '', casillas), null, b); assert.equal(valor(casillas, 'direccion'), valor({ abierta: true, direccion: a }, 'direccion'), b);
+    }
+  }
+  assert.equal(interpretarDireccion('Av. Kr 24 # 72 10').escrita, 'av kr'); assert.ok(validar('direccion', '', { via: 'Calle', via1: 'Boyacá', via2: '12', placa: '3' })); assert.equal(valor({ via: 'Rural u otra', otra: 'Vereda X' }, 'direccion'), 'vereda x');
+});

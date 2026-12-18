@@ -1,7 +1,7 @@
-import { PROPUESTAS, TAREAS, MUNICIPIOS, DOMINIOS, TIPOS_VIA, RURAL, CAMPOS, CAMPOS_DOC, DECISIONES, ESTORBOS, EDADES, AYUDAS, ARCHIVO, SIN_ARCHIVO, METODOS, navegador, causa, codigoNuevo, tareas, validar, celular, cifras, interpretarDireccion, referencias, error } from './logica.js?v=20261217e';
-import { prepararLector, prepararPdf, desdeArchivo, abrirPdf, leerCedula, leerArchivos, leerTexto } from './lector.js?v=20261217e';
-import { escanear } from './escaner.js?v=20261217e';
-import { ENVIO } from './config.js?v=20261217e';
+import { PROPUESTAS, TAREAS, MUNICIPIOS, DOMINIOS, LISTA_VIAS, RURAL, CAMPOS, CAMPOS_DOC, DECISIONES, ESTORBOS, EDADES, AYUDAS, ARCHIVO, SIN_ARCHIVO, METODOS, navegador, causa, codigoNuevo, tareas, validar, celular, cifras, interpretarDireccion, referencias, error } from './logica.js?v=20261218a';
+import { prepararLector, prepararPdf, desdeArchivo, abrirPdf, leerCedula, leerArchivos, leerTexto } from './lector.js?v=20261218a';
+import { escanear } from './escaner.js?v=20261218a';
+import { ENVIO } from './config.js?v=20261218a';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const app = $('#app'), dlg = $('#dialogo'), CLAVE = 'pruebas-primer-pago-v4';
@@ -171,7 +171,7 @@ function formulario() {
     : `${correoHTML('correo', 'Correo electrónico', 'Ejemplo: nombre@correo.com')}<div class="aviso" id="repaso" role="status" hidden><strong>${AVISO}</strong><output id="repaso-correo"></output></div>`}
     ${P.abierta ? campo('direccion', 'Dirección', 'maxlength="120" spellcheck="false"', 'Escríbala como siempre, por ejemplo: cll 15 13 20. Nosotros la organizamos.') + '<p class="nota-campo" id="dir-lista" role="status" hidden></p>'
     : `<div class="campo" data-campo="direccion" role="group" aria-labelledby="l-dir"><span class="rotulo" id="l-dir">Dirección</span><span class="ayuda" id="a-dir">Con espacio, # o guion pasa a la casilla siguiente.</span><div class="cuatro">
-      <div class="campo"><label for="via">Tipo de vía</label><select id="via" aria-describedby="e-direccion"><option value="">Elija</option>${[...TIPOS_VIA, RURAL].map(v => `<option>${v}</option>`).join('')}</select></div>
+      <div class="campo"><label for="via">Tipo de vía</label><select id="via" aria-describedby="e-direccion"><option value="">Elija</option>${[...LISTA_VIAS, RURAL].map(v => `<option>${v}</option>`).join('')}</select></div>
       ${[['via1', 'Número'], ['via2', '# Número'], ['placa', '- Placa']].map(([i, r]) => `<div class="campo"><label for="${i}">${r}</label><input id="${i}" type="text" maxlength="10" autocomplete="off" enterkeyhint="next" aria-describedby="a-dir e-direccion"></div>`).join('')}</div>
       <div class="campo" id="caja-otra" hidden><label for="otra">¿Cómo se llega?</label><input id="otra" type="text" maxlength="120" autocomplete="off" enterkeyhint="next" aria-describedby="e-direccion"></div>
       <div class="campo" id="caja-extra"><label for="extra">Apartamento, torre o barrio (opcional)</label><input id="extra" type="text" maxlength="60" autocomplete="off" enterkeyhint="next"></div><p class="error" id="e-direccion"></p></div>`}
@@ -285,7 +285,7 @@ function saltoPorCompleto(i) {
   else if (i.id === 'anio' && v.length === 4 && !validar('fecha', '', datos())) saltar(i, 'lugar');
   else if (i.id === 'numero' && cifras(v).length === 10) saltar(i, 'nombres');
   else if (i.id === 'celular' && !validar('celular', v)) saltar(i, 'correo');
-  else if ((i.id === 'via1' || i.id === 'via2') && /[\s#-]$/.test(v)) { i.value = v.replace(/[\s#-]+$/, ''); if (i.value) saltar(i, i.id === 'via1' ? 'via2' : 'placa'); }
+  else if ((i.id === 'via1' || i.id === 'via2') && /\d.*[\s#-]$/.test(v)) { i.value = v.replace(/[\s#-]+$/, ''); if (i.value) saltar(i, i.id === 'via1' ? 'via2' : 'placa'); }
 }
 function ordenarDireccion() {
   const i = $('#direccion'), r = interpretarDireccion(i.value), z = $('#dir-lista');
