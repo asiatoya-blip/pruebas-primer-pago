@@ -185,6 +185,7 @@ test('direcciones complejas de varias ciudades', async () => {
     const r = interpretarDireccion(a);
     if (b === null) assert.ok(r.falta, `${a}: no se debe adivinar`);
     else if (b === 'igual') assert.deepEqual([r.libre, r.texto], [true, a]);
+    else if (r.libre) assert.equal(r.texto, b, a);
     else {
       assert.equal(r.texto, b, a); assert.equal(interpretarDireccion(b).texto, b, 'estable: ' + b);
       assert.doesNotMatch(r.escrita, /\d/, 'solo se guarda la abreviatura');
@@ -193,5 +194,5 @@ test('direcciones complejas de varias ciudades', async () => {
       assert.ok(LISTA_VIAS.includes(r.via)); assert.equal(validar('direccion', '', casillas), null, b); assert.equal(valor(casillas, 'direccion'), valor({ abierta: true, direccion: a }, 'direccion'), b);
     }
   }
-  assert.equal(interpretarDireccion('Av. Kr 24 # 72 10').escrita, 'av kr'); assert.ok(validar('direccion', '', { via: 'Calle', via1: 'Boyacá', via2: '12', placa: '3' })); assert.equal(valor({ via: 'Rural u otra', otra: 'Vereda X' }, 'direccion'), 'vereda x');
+  assert.equal(interpretarDireccion('Av. Kr 24 # 72 10').escrita, 'av kr'); assert.ok(validar('direccion', '', { via: 'Calle', via1: '', via2: '12', placa: '3' })); assert.equal(valor({ via: 'Rural u otra', otra: 'Vereda X' }, 'direccion'), 'vereda x');
 });

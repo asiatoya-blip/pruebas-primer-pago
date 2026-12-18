@@ -1,7 +1,7 @@
-import { PROPUESTAS, TAREAS, MUNICIPIOS, DOMINIOS, LISTA_VIAS, RURAL, CAMPOS, CAMPOS_DOC, DECISIONES, ESTORBOS, EDADES, AYUDAS, ARCHIVO, SIN_ARCHIVO, METODOS, navegador, causa, codigoNuevo, tareas, validar, celular, cifras, interpretarDireccion, referencias, error } from './logica.js?v=20261218a';
-import { prepararLector, prepararPdf, desdeArchivo, abrirPdf, leerCedula, leerArchivos, leerTexto } from './lector.js?v=20261218a';
-import { escanear } from './escaner.js?v=20261218a';
-import { ENVIO } from './config.js?v=20261218a';
+import { PROPUESTAS, TAREAS, MUNICIPIOS, DOMINIOS, LISTA_VIAS, RURAL, CAMPOS, CAMPOS_DOC, DECISIONES, ESTORBOS, EDADES, AYUDAS, ARCHIVO, SIN_ARCHIVO, METODOS, navegador, causa, codigoNuevo, tareas, validar, celular, cifras, interpretarDireccion, referencias, error } from './logica.js?v=20261218b';
+import { prepararLector, prepararPdf, desdeArchivo, abrirPdf, leerCedula, leerArchivos, leerTexto } from './lector.js?v=20261218b';
+import { escanear } from './escaner.js?v=20261218b';
+import { ENVIO } from './config.js?v=20261218b';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const app = $('#app'), dlg = $('#dialogo'), CLAVE = 'pruebas-primer-pago-v4';

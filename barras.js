@@ -1,6 +1,6 @@
 // Busca el código de barras en un hilo aparte, para que la cámara no se trabe. Solo devuelve los datos, nunca la imagen.
 import { prepareZXingModule, readBarcodes } from './lib/zxing/reader/index.js';
-import { leerCodigo } from './logica.js?v=20261218a';
+import { leerCodigo } from './logica.js?v=20261218b';
 
 const listo = prepareZXingModule({ overrides: { locateFile: () => new URL('lib/zxing/zxing_reader.wasm', import.meta.url).href }, fireImmediately: true });
 listo.then(() => postMessage({ listo: true }), () => postMessage({ listo: false }));
